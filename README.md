@@ -38,8 +38,10 @@ Validation is walk-forward with purged, date-based time-series cross-validation;
 - **What this means for you**: yearly growth, smaller falls, a smoother ride and growth per unit of risk, each
   compared with a PPK-style fund. At the same risk as PPK the AI mix grew 10.6% a year vs 9.2%, with a worst
   fall of −13% vs −25% (Jan 2016 – Oct 2026, after costs).
-- **Monthly savings simulator**: how your złoty would have grown since 2016 with the AI mix vs a PPK-style fund,
-  and the worst setback in each.
+- **Monthly savings simulator**: how your złoty would have grown since 2016 with the AI mix vs a PPK-style fund
+  and vs a bank deposit (WIBOR 3M after the 19% tax on interest), and the worst setback in each.
+- **Tax bonus of IKE / IKZE**: the 19% capital-gains tax an IKE avoids on your simulated gains, and the yearly
+  IKZE tax refund at your income-tax rate (2026 limits: IKE 28,260 zł, IKZE 11,304 zł or 16,956 zł if self-employed).
 - **Suggested mix for next month**, in % and in zł of your monthly amount, plus the current **market mood** (regime).
 - An **expert view** (sidebar and expanders) with the full statistics, the model choice and the cost settings.
 
@@ -71,7 +73,7 @@ revisions may change the numbers slightly.
 | `src/ppk/portfolio.py` | Optimiser, benchmark rules, cost-aware backtest |
 | `src/ppk/metrics.py` | Sharpe, Sortino, drawdowns, CVaR, turnover, bootstrap Sharpe test, Diebold–Mariano, deflated Sharpe |
 | `src/ppk/report.py` | Figures and tables |
-| `app/streamlit_app.py` | Consumer dashboard: risk profiles, savings simulator, next-month mix; expert re-optimisation |
+| `app/streamlit_app.py` | Consumer dashboard: risk profiles, savings simulator (vs PPK and a bank deposit), IKE/IKZE tax bonus, next-month mix; expert re-optimisation |
 | `tests/test_pipeline.py` | Tests that features do not use future data and that backtest timing is correct |
 | `paper/manuscript.md` | Manuscript |
 

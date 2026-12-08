@@ -27,7 +27,10 @@ from ppk import config as C  # noqa: E402
 from ppk import metrics, portfolio  # noqa: E402
 
 APP = C.RESULTS / "app"
-AI_COLOR, PPK_COLOR, PAID_COLOR = "#257de0", "#f47230", "#9c9c9c"
+AI_COLOR, PPK_COLOR, PAID_COLOR, BANK_COLOR = "#257de0", "#f47230", "#9c9c9c", "#00b894"
+BELKA_TAX = 0.19  # Polish tax on interest and capital gains
+IKE_LIMIT, IKZE_LIMIT, IKZE_LIMIT_SELF = 28_260, 11_304, 16_956  # 2026 yearly contribution limits (zł)
+PIT_RATES = {"12%": 0.12, "32%": 0.32, "19% (self-employed, flat tax)": 0.19}
 ASSET_NAME = {
     "PL_EQ": "Polish companies (stocks)",
     "GL_EQ": "Global companies (stocks)",
@@ -153,6 +156,8 @@ bt_ppk = portfolio.backtest(w_all.loc["PPK 70/30"], R, cash, cost)
 p_ai, p_ppk = metrics.performance(bt_ai), metrics.performance(bt_ppk)
 sim_ai = simulate_savings(bt_ai["net"], monthly, start_amt)
 sim_ppk = simulate_savings(bt_ppk["net"], monthly, start_amt)
+# What most Poles do instead: a bank deposit at the WIBOR rate (generous: deposits usually pay less), after tax
+sim_bank = simulate_savings(cash.reindex(bt_ai.index).fillna(0) * (1 - BELKA_TAX), monthly, start_amt)
 start_label, end_label = f"{bt_ai.index[0]:%B %Y}", f"{bt_ai.index[-1]:%B %Y}"
 
 st.divider()
@@ -198,16 +203,21 @@ st.divider()
 # ---------------------------------------------------------------------- monthly savings simulator
 st.subheader("💰 Monthly savings simulator")
 paid = sim_ai["paid"].iloc[-1]
-s1, s2, s3 = st.columns(3)
+bank_diff = sim_ai["balance"].iloc[-1] - sim_bank["balance"].iloc[-1]
+s1, s2, s3, s4 = st.columns(4)
 s1.metric("You would have paid in", zl(paid))
 s2.metric("With the AI portfolio", zl(sim_ai["balance"].iloc[-1]),
           f"{zl(gain_diff)} vs PPK-style" if gain_diff < 0 else f"+{zl(gain_diff)} vs PPK-style")
 s3.metric("With a PPK-style fund", zl(sim_ppk["balance"].iloc[-1]))
+s4.metric("In a bank deposit", zl(sim_bank["balance"].iloc[-1]))
 
 fig = go.Figure()
 fig.add_trace(go.Scatter(x=sim_ai.index, y=sim_ai["paid"], name="Money you paid in", mode="lines",
                          line=dict(color=PAID_COLOR, width=2, dash="dash"),
                          hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>Paid in</extra>"))
+fig.add_trace(go.Scatter(x=sim_bank.index, y=sim_bank["balance"], name="Bank deposit", mode="lines",
+                         line=dict(color=BANK_COLOR, width=2.5),
+                         hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>Bank deposit</extra>"))
 fig.add_trace(go.Scatter(x=sim_ppk.index, y=sim_ppk["balance"], name="PPK-style fund", mode="lines",
                          line=dict(color=PPK_COLOR, width=2.5),
                          hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>PPK-style fund</extra>"))
@@ -224,6 +234,37 @@ st.markdown(
     f"**{zl(abs(ws_ai))} below their previous high** with the AI portfolio, versus **{zl(abs(ws_ppk))}** "
     "with the PPK-style fund. Smaller setbacks make it easier to keep saving through a crisis."
 )
+if bank_diff > 0:
+    st.success(f"**Why start investing?** Most Polish savings sit in bank deposits. Over the same years, the same "
+               f"{zl(monthly)} a month would have ended **{zl(bank_diff)} higher** in the AI portfolio than in a deposit.")
+st.caption("Bank deposit: earns the interbank rate (WIBOR 3M) minus the 19% tax on interest. Real deposits usually "
+           "pay less than WIBOR, so this line flatters the bank.")
+
+st.divider()
+
+# ---------------------------------------------------------------------- tax benefit of IKE / IKZE
+st.subheader("🧾 The tax bonus of investing through IKE or IKZE")
+pit_label = st.radio("Your income tax rate (PIT)", list(PIT_RATES), horizontal=True)
+pit = PIT_RATES[pit_label]
+yearly = 12 * monthly
+gain_ai = max(sim_ai["balance"].iloc[-1] - paid, 0.0)
+ikze_cap = IKZE_LIMIT_SELF if pit_label.startswith("19%") else IKZE_LIMIT
+ikze_in = min(yearly, ikze_cap)
+t1, t2 = st.columns(2)
+card(t1, "IKE: no tax on your gains", zl(BELKA_TAX * gain_ai),
+     f"tax you would not pay on the {zl(gain_ai)} the AI portfolio earned, if you keep the money until age 60",
+     "(exemption from the 19% capital-gains 'Belka' tax)", True)
+card(t2, "IKZE: tax back every year", zl(pit * ikze_in),
+     f"a year from the tax office for paying in {zl(ikze_in)} at your {pit_label.split(' ')[0]} tax rate; "
+     "withdrawals after 65 are taxed at a flat 10%", "(IKZE deduction from taxable income)", True)
+st.write("")
+notes = [f"2026 limits: IKE up to {zl(IKE_LIMIT)} a year, IKZE up to {zl(IKZE_LIMIT)} "
+         f"({zl(IKZE_LIMIT_SELF)} if self-employed). You can have both."]
+if yearly > IKE_LIMIT:
+    notes.append(f"You plan {zl(yearly)} a year, more than the IKE limit, so only part of it would be tax-free.")
+notes.append("Simplified: an ordinary brokerage account would often pay more tax than shown, because selling to "
+             "rebalance each month realises gains. Tax rules can change; this is not tax advice.")
+st.caption(" ".join(notes))
 
 st.divider()
 
