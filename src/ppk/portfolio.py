@@ -66,6 +66,52 @@ def optimised_weights(mu: pd.DataFrame, excess: pd.DataFrame, gamma: float = C.R
     return pd.DataFrame.from_dict(out, orient="index", columns=A)
 
 
+def max_return_risk_budget(mu: np.ndarray, sigma: np.ndarray, w_prev: np.ndarray, var_cap: float,
+                           tau: float = C.TURNOVER_PENALTY) -> np.ndarray:
+    """max_w  w'mu - tau ||w - w_prev||^2   subject to  w'Sigma w <= var_cap
+
+    and the same long-only diversification limits as ``mean_variance``. The risk budget replaces
+    the risk-aversion parameter: the portfolio may never be riskier (ex ante) than ``var_cap``.
+    """
+    n = len(mu)
+
+    def obj(w):
+        d = w - w_prev
+        return -(w @ mu - tau * d @ d)
+
+    def grad(w):
+        return -(mu - 2 * tau * (w - w_prev))
+
+    eq_idx = [_IDX[a] for a in C.EQUITY_ASSETS]
+    cons = [
+        {"type": "ineq", "fun": lambda w: 1.0 - w.sum(), "jac": lambda w: -np.ones(n)},
+        {"type": "ineq", "fun": lambda w: C.MAX_EQUITY_WEIGHT - w[eq_idx].sum(),
+         "jac": lambda w: -np.isin(np.arange(n), eq_idx).astype(float)},
+        {"type": "ineq", "fun": lambda w: var_cap - w @ sigma @ w, "jac": lambda w: -2 * sigma @ w},
+    ]
+    bounds = [(0.0, C.MAX_GOLD_WEIGHT if a == "GOLD" else C.MAX_ASSET_WEIGHT) for a in A]
+    x0 = np.clip(w_prev, 0, None) if w_prev.sum() > 0 else np.full(n, 0.2)
+    res = minimize(obj, x0, jac=grad, bounds=bounds, constraints=cons, method="SLSQP",
+                   options={"maxiter": 500, "ftol": 1e-12})
+    w = np.clip(res.x, 0.0, None)
+    return w / max(1.0, w.sum())
+
+
+def risk_budget_weights(mu: pd.DataFrame, excess: pd.DataFrame, bench: str = C.RISK_BUDGET_BENCHMARK,
+                        vol_fraction: float = 1.0, tau: float = C.TURNOVER_PENALTY) -> pd.DataFrame:
+    """Highest-forecast-return portfolio whose ex-ante volatility is at most ``vol_fraction`` times
+    that of the static benchmark ``bench``, both measured with the covariance known at each date."""
+    wb = np.array([STATIC[bench][a] for a in A])
+    w_prev = np.zeros(len(A))
+    out = {}
+    for t in mu.index:
+        sig = covariance(excess, t)
+        w = max_return_risk_budget(mu.loc[t, A].values, sig, w_prev, vol_fraction ** 2 * wb @ sig @ wb, tau)
+        out[t] = w
+        w_prev = w
+    return pd.DataFrame.from_dict(out, orient="index", columns=A)
+
+
 # --------------------------------------------------------------------------- benchmarks
 STATIC = {
     # Stylised long-dated PPK fund: equity share within the statutory 60-80% band,

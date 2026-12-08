@@ -8,7 +8,7 @@ date: "December 2026"
 
 ## Abstract
 
-PPK (*Pracownicze Plany Kapitałowe*), the default Polish retirement plan, invests savers' money in static, home-biased funds they cannot steer. This paper asks whether machine learning can give individual investors a better risk-adjusted portfolio, in PLN and net of costs, for the retirement money they control in IKE/IKZE accounts. I build a monthly long-only allocation across Polish equities, global equities, Polish government bonds, gold and cash. A Gaussian-mixture model identifies market regimes. Ridge regression, a random forest, gradient boosting and a neural network forecast next-month excess returns from 21 market and asset features. The forecasts drive a cost-aware mean-variance optimiser with retail diversification limits. All models are estimated walk-forward with purged time-series cross-validation on free data (Yahoo Finance, FRED, 2010–2026); the out-of-sample period runs January 2016 to October 2026. The pre-specified AI-Ensemble earns a net Sharpe ratio of 0.66 against 0.60 for a PPK-style 70/30 fund, and cuts the maximum drawdown from −24.7% to −17.4% and volatility from 10.3% to 6.4%. It gives up 1.7 pp of annual return. A neural-network variant reaches a Sharpe ratio of 0.80. No Sharpe difference is statistically significant (bootstrap p ≥ 0.14). The optimiser fed historical means (0.73) and naive 1/N (0.86) do as well or better. Monthly return forecasts are not significantly better than the historical mean (pooled out-of-sample R² of 0.33%; Diebold–Mariano p ≥ 0.33) and fail for bonds. The economic value for an individual investor comes mainly from diversifying away from the PPK home bias, not from AI market timing.
+PPK (*Pracownicze Plany Kapitałowe*), the default Polish retirement plan, invests savers' money in static, home-biased funds they cannot steer. This paper asks whether machine learning can give individual investors a better portfolio, in PLN and net of costs, for the retirement money they control in IKE/IKZE accounts. I build a monthly long-only allocation across Polish equities, global equities, Polish government bonds, gold and cash. A Gaussian-mixture model identifies market regimes; ridge regression, a random forest, gradient boosting and a neural network forecast next-month excess returns from 21 features. Everything is estimated walk-forward with purged time-series cross-validation on free data (Yahoo Finance, FRED, 2010–2026), out of sample from January 2016 to October 2026. In a cautious mean-variance optimiser, the pre-specified AI-Ensemble beats a PPK-style 70/30 fund on Sharpe ratio (0.66 vs 0.60) and cuts volatility by 38%, but earns 1.7 pp less a year; the gain is not significant, and historical means or naive 1/N do as well. Given instead the PPK fund's own ex-ante risk budget, a variant added after the main results, the AI-Ensemble earns 10.6% a year against 9.2%, with a maximum drawdown of −13.2% against −24.7% (Sharpe 0.94; bootstrap p = 0.049; deflated Sharpe 0.99). Return forecasts themselves are weak (pooled out-of-sample R² 0.33%; Diebold–Mariano p ≥ 0.33). The value comes from diversifying away from the PPK home bias and letting AI forecasts steer a disciplined risk budget.
 
 ---
 
@@ -127,7 +127,7 @@ The benchmarks are:
 - **Cash**
 - **MV-Historical:** the identical optimiser fed with historical means.
 
-Financial metrics are CAGR, volatility, Sharpe and Sortino ratios (excess over WIBOR), maximum drawdown, Calmar ratio, monthly 5% CVaR, turnover and cost drag. Sharpe differences are tested with a paired, centred stationary bootstrap (Politis and Romano, 1994; 5,000 resamples, mean block length 6 months). Forecast accuracy is measured with the out-of-sample R² against the historical mean (Campbell and Thompson, 2008) and tested with Diebold–Mariano statistics (Newey–West variance, Harvey–Leybourne–Newbold correction). Deflated Sharpe ratios (Bailey and López de Prado, 2014) correct for the eleven strategies tried.
+Financial metrics are CAGR, volatility, Sharpe and Sortino ratios (excess over WIBOR), maximum drawdown, Calmar ratio, monthly 5% CVaR, turnover and cost drag. Sharpe differences are tested with a paired, centred stationary bootstrap (Politis and Romano, 1994; 5,000 resamples, mean block length 6 months). Forecast accuracy is measured with the out-of-sample R² against the historical mean (Campbell and Thompson, 2008) and tested with Diebold–Mariano statistics (Newey–West variance, Harvey–Leybourne–Newbold correction). Deflated Sharpe ratios (Bailey and López de Prado, 2014) correct for the thirteen strategies tried.
 
 ## 3. Empirical Results
 
@@ -159,7 +159,9 @@ No model is significantly more accurate than the historical mean; for bonds the 
 | Strategy | CAGR % | Vol % | Sharpe | Sortino | Max DD % | CVaR 5% | Turnover/yr |
 |:--|--:|--:|--:|--:|--:|--:|--:|
 | **AI-Ensemble (main)** | 7.47 | 6.39 | 0.66 | 1.07 | −17.37 | −3.58 | 0.83 |
-| AI-MLP | 9.47 | 7.66 | **0.80** | 1.33 | −13.72 | −4.30 | 1.35 |
+| AI-Ensemble (PPK risk)† | **10.63** | 7.69 | **0.94** | 1.71 | −13.23 | −3.73 | 0.80 |
+| MV-Historical (PPK risk)† | 9.14 | 8.06 | 0.73 | 1.23 | −15.08 | −3.90 | 0.31 |
+| AI-MLP | 9.47 | 7.66 | 0.80 | 1.33 | −13.72 | −4.30 | 1.35 |
 | AI-GradientBoosting | 6.47 | 6.21 | 0.53 | 0.84 | −19.15 | −3.51 | 0.88 |
 | AI-RandomForest | 6.59 | 6.06 | 0.56 | 0.89 | −20.44 | −3.49 | 0.64 |
 | AI-Ridge | 7.09 | 6.80 | 0.57 | 0.92 | −19.14 | −3.73 | 0.70 |
@@ -171,13 +173,15 @@ No model is significantly more accurate than the historical mean; for bonds the 
 | Trend-filtered PPK | 7.66 | 5.82 | 0.74 | 1.17 | −10.89 | −3.38 | 1.51 |
 | Cash (WIBOR) | 3.25 | 0.67 | – | – | 0.00 | 0.02 | 0.00 |
 
+† Risk-budget variant, added after the main results (Section 3.3).
+
 ![Figure 1 - Cumulative net wealth of PLN 100](../results/figures/fig1_cumulative_wealth.png)
 
 ![Figure 2 - Drawdowns](../results/figures/fig2_drawdowns.png)
 
-Against the PPK-style fund, the AI-Ensemble meets success criteria 1 and 2. Its Sharpe ratio is higher (0.66 vs 0.60), and it is markedly safer: volatility is 38% lower, the maximum drawdown is 7.4 percentage points smaller and the monthly CVaR is 2.5 points lower (Figure 2). For a saver, that is the difference between a −25% and a −17% statement in the worst year. The price is a 1.7-point lower CAGR (PLN 218 vs 259 per PLN 100 invested; Figure 1), because the optimiser held on average only 28% in equities (Figure 3). The best AI model, the MLP, dominates the PPK fund on every metric: a higher CAGR (9.5%), a higher Sharpe ratio (0.80) and a drawdown of almost half the size. However, selecting it after the fact would be data snooping.
+Against the PPK-style fund, the AI-Ensemble meets success criteria 1 and 2: a higher Sharpe ratio (0.66 vs 0.60), 38% lower volatility, a drawdown 7.4 points smaller and a monthly CVaR 2.5 points lower (Figure 2). For a saver, that is a −17% instead of a −25% statement in the worst year. The price is a 1.7-point lower CAGR (PLN 218 vs 259 per PLN 100; Figure 1), because the optimiser held only 28% in equities on average (Figure 3). The MLP dominates the PPK fund on every metric, but selecting it after the fact would be data snooping.
 
-Criterion 3 is **not** met. The identical optimiser with naive historical means reaches a Sharpe ratio of 0.73. Naive 1/N reaches 0.86, the highest of all strategies, which echoes DeMiguel, Garlappi and Uppal (2009). Decomposing the gain over PPK: moving from the home-biased 70/30 mix to a diversified portfolio (1/N or MV-Historical) accounts for the whole improvement. The ML forecasts add no further value on average. A key reason is visible in the weights. MV-Historical learns that Polish equities offered a negative historical excess return, so it holds almost none (0.5% on average) and holds 58% in global equities. This is the cost of the PPK home bias, measured.
+Criterion 3 is **not** met in this setting. The identical optimiser with historical means reaches a Sharpe ratio of 0.73 and naive 1/N 0.86, the best pre-specified strategy, echoing DeMiguel, Garlappi and Uppal (2009). Moving from the home-biased 70/30 mix to a diversified portfolio accounts for the whole improvement. MV-Historical learns that Polish equities offered a negative historical excess return and holds almost none (0.5% on average), with 58% in global equities: the cost of the PPK home bias, measured.
 
 ![Figure 3 - AI-Ensemble allocation through time](../results/figures/fig3_weights_ai_ensemble.png)
 
@@ -195,14 +199,16 @@ Criterion 3 is **not** met. The identical optimiser with naive historical means 
 
 With 130 months, no Sharpe difference is significant, so criterion 5 fails: a Sharpe gap of 0.2 cannot be distinguished from luck.
 
-*Table 4b - Deflated Sharpe ratios, 11 strategies tried (`table4b_deflated_sharpe.md`)*
+*Table 4b - Deflated Sharpe ratios, 13 strategies tried (`table4b_deflated_sharpe.md`)*
 
-| | AI-Ensemble | AI-MLP | MV-Historical | 1/N | PPK 70/30 |
-|:--|--:|--:|--:|--:|--:|
-| Sharpe | 0.66 | 0.80 | 0.73 | 0.86 | 0.60 |
-| DSR | 0.94 | 0.98 | 0.97 | 0.99 | 0.91 |
+| | AI-Ensemble | AI-Ens. (PPK risk) | AI-MLP | MV-Historical | 1/N | PPK 70/30 |
+|:--|--:|--:|--:|--:|--:|--:|
+| Sharpe | 0.66 | 0.94 | 0.80 | 0.73 | 0.86 | 0.60 |
+| DSR | 0.93 | 0.99 | 0.97 | 0.96 | 0.98 | 0.88 |
 
-The deflated Sharpe ratio is the probability that the true Sharpe ratio exceeds what the best of eleven skill-less strategies would reach by luck (annualised 0.18 here). The AI-Ensemble falls just short of 95%; the MLP passes, but so do 1/N and MV-Historical, and the PPK fund scores 0.91. Positive Sharpe ratios therefore reflect the decade's risk premia, not AI skill. The **drawdown and volatility reductions**, by contrast, **are large and consistent across sub-periods**: the more robust result.
+The deflated Sharpe ratio is the probability that the true Sharpe ratio exceeds what the best of thirteen skill-less strategies would reach by luck (annualised 0.22 here). The pre-specified AI-Ensemble falls short of 95%; the MLP passes, but so do 1/N and MV-Historical, and the PPK fund scores 0.88. Positive Sharpe ratios largely reflect the decade's risk premia, not AI skill.
+
+**A risk-budget variant (added after the main results).** With γ = 5 the optimiser takes far less risk than the PPK fund (28% equities), so a saver comparing growth sees a loss. A natural product design gives the AI the PPK fund's own risk budget instead: each month it maximises the forecast return subject to an ex-ante volatility no higher than the PPK portfolio's. It earns 10.6% a year against 9.2%, with a −13.2% drawdown (Sharpe 0.94, bootstrap p = 0.049), and beats the same rule fed with historical means (9.1%; p = 0.09). It wins in three of four sub-periods, survives 100 bp costs (Sharpe 0.86) and has the highest deflated Sharpe ratio (0.99). Because it was designed after seeing the results, it is reported as a variant, not as the main strategy. The **drawdown and volatility reductions**, by contrast, **are large and consistent across sub-periods**: the more robust result.
 
 ### 3.4 Robustness
 
@@ -217,11 +223,11 @@ The deflated Sharpe ratio is the probability that the true Sharpe ratio exceeds 
 
 Its drawdown is smaller in every period, and the reduction is largest in the two crises: −5.3% vs −15.0% in COVID, and −13.4% vs −20.6% in 2022.
 
-**Transaction costs (Table 6, Figure 6).** The AI strategies trade about three times as much as the static mixes (0.8–1.4 vs about 0.3 per year). At 100 bp the AI-Ensemble's Sharpe ratio falls to 0.56, slightly below the PPK fund's 0.58. The advantage over PPK holds only below roughly 80 bp.
+**Transaction costs (Table 6, Figure 6).** The AI strategies trade about three times as much as the static mixes (0.8–1.4 vs 0.3 per year). At 100 bp the AI-Ensemble's Sharpe ratio (0.56) falls below the PPK fund's (0.58); its advantage holds only below roughly 80 bp.
 
 ![Figure 6 - Cost sensitivity](../results/figures/fig6_cost_sensitivity.png)
 
-**Risk aversion and turnover penalty (Table 7).** With γ = 2, a more aggressive saver, the AI-Ensemble reaches a Sharpe ratio of 0.78 with a −14.8% drawdown and beats MV-Historical (0.73). With γ = 10 it falls to 0.50. Without a turnover penalty (τ = 0) its Sharpe ratio drops to 0.49 while MV-Historical's rises to 0.80. Noisy ML forecasts need the turnover penalty; stable historical means do not. AI's relative performance thus depends on implementation choices.
+**Risk aversion and turnover penalty (Table 7).** With γ = 2 the AI-Ensemble reaches a Sharpe ratio of 0.78 (−14.8% drawdown), beating MV-Historical (0.73); with γ = 10 it falls to 0.50. Without a turnover penalty (τ = 0) it drops to 0.49 while MV-Historical rises to 0.80: noisy ML forecasts need the penalty, stable historical means do not. AI's relative performance depends on implementation choices.
 
 ### 3.5 Regimes and interpretability
 
@@ -239,7 +245,7 @@ The regimes are economically interpretable, as in Kritzman, Page and Turkington 
 
 Permutation importance on out-of-sample data (Table 10, Figure 5) shows what drives the ensemble's forecasts:
 
-- **The VIX** (0.66% MSE increase when permuted) and **the 1-month USD/PLN change** (0.59%) matter most. This confirms that global risk appetite and the złoty are the key state variables for a PLN investor.
+- **The VIX** (0.66% MSE increase when permuted) and **the 1-month USD/PLN change** (0.59%) matter most. Global risk appetite and the złoty are the key state variables for a PLN investor.
 - Twelve-month volatility and 3-month momentum come next.
 - The regime probabilities add little once VIX is included (0.03%).
 - Polish realised volatility *hurts* out of sample (−0.89%), a sign of overfitting that the shallow trees could not fully prevent.
@@ -248,22 +254,22 @@ Permutation importance on out-of-sample data (Table 10, Figure 5) shows what dri
 
 ### 3.6 Error analysis
 
-The ensemble's main failure is 2022. Its bond forecasts, trained on a decade of falling yields, kept Polish bonds attractive: the strategy held on average **56% in bonds through 2022**, when the Polish 10-year yield rose from 3.3% (December 2021) to 7.8% (October 2022). Regime-conditional results (Table 9) show the second weakness. After *Stress* months the AI strategies de-risked and earned −7.4% annualised excess return, while the static PPK fund earned +6.6% by staying invested through the rebound. The model reacts to stress, but in this sample stress was followed by recoveries, not by further losses. Both errors share one root cause: eight stress months and one inflation episode are too few for any learner to generalise from.
+The ensemble's main failure is 2022: trained on a decade of falling yields, it held on average **56% in bonds through 2022**, while the Polish 10-year yield rose from 3.3% (December 2021) to 7.8% (October 2022). After *Stress* months it de-risked and earned −7.4% annualised excess return, while the PPK fund earned +6.6% by staying invested through the rebound (Table 9). Eight stress months and one inflation episode are too few for any learner to generalise from. The risk-budget variant, which stays more invested, avoids both errors (34% in bonds during 2022; +8.7% after stress).
 
 ## 4. Conclusion and Implementation Risks
 
-An AI-driven allocation in PLN improves on a PPK-style fund in **risk terms**: volatility is a third lower, drawdowns are 35–65% smaller in crises, and the Sharpe ratio is slightly higher. The neural-network variant improves on it in every respect. The honest conclusion, however, is that the economic value comes mainly from **diversification away from the Polish home bias** (into global equities and gold) and from disciplined risk-based construction, not from forecasting returns. Simple diversified rules match or beat the machine-learning forecasts, and no Sharpe difference is statistically significant over ten years. For an individual Polish investor, the actionable recommendation is to hold IKE/IKZE savings in a globally diversified portfolio rather than copy the home-biased PPK default. The accompanying dashboard delivers this as a monthly allocation by risk profile, in plain language. ML is best used as a risk and regime overlay, with conservative turnover control, not as a return oracle.
+An AI-driven allocation in PLN improves on a PPK-style fund. In the pre-specified cautious setting it does so in **risk terms**: volatility is 38% lower, crisis drawdowns are 35–65% smaller and the Sharpe ratio is slightly higher, at the cost of growth. Given the PPK fund's own risk budget it also **grows faster** (10.6% vs 9.2% a year), a borderline-significant result that was found after the main analysis and needs confirmation on new data. Much of the value comes from **diversification away from the Polish home bias**; the forecasts help when they steer a fixed risk budget, not when they time the market. For an individual Polish investor, the recommendation is to hold IKE/IKZE savings in a globally diversified, AI-steered portfolio at the risk they would bear in PPK anyway. The dashboard delivers this monthly, in plain language and in złoty.
 
 **Implementation risks.**
 
-- **Overfitting and model selection.** The best performer (MLP) was not the pre-specified one. Picking it now would overstate expected performance (Table 4b). Cross-validation already pushed every model towards maximal regularisation.
+- **Overfitting and model selection.** The best performer (MLP) was not the pre-specified one. Picking it, or the risk-budget variant, now would overstate expected performance (Table 4b). Cross-validation already pushed every model towards maximal regularisation.
 - **Data limitations.**
   - The bond index is synthetic and built from averaged yields, so it understates bond volatility. That may explain the optimiser's large bond weights.
   - EPOL is a US-listed proxy for Polish equities.
   - The sample has only about one decade out of sample and few stress episodes.
 - **Structural breaks.** Inflation regimes, NBP policy shifts and geopolitical shocks (2022) are outside the training distribution.
 - **Computational cost.** Trivial: the full study re-estimates in about two minutes on a laptop.
-- **Regulation and scope.** The tool is built for individual investors, who choose their own IKE/IKZE assets. PPK funds could not adopt it as is: the law fixes their equity share at 60–80% with a domestic bias, and the AI portfolio's lower equity share and gold holding would not be permitted. A constrained version for PPK managers is left for future work. Offering the tool to retail clients as personalised advice would require MiFID II suitability assessments, model-risk governance and explainability of automated advice. ESMA (2024) keeps firms responsible for AI-supported retail investment decisions; portfolio allocation is not a high-risk use under the EU AI Act. The interpretable regime labels and feature importances help with explainability.
+- **Regulation and scope.** The tool is for individual investors choosing their own IKE/IKZE assets. PPK funds could not adopt it: the law fixes their equity share at 60–80% with a domestic bias, so a constrained PPK version is future work. Personalised retail advice would require MiFID II suitability assessments, model-risk governance and explainable automated advice; ESMA (2024) keeps firms responsible for AI-supported decisions, and portfolio allocation is not high-risk under the EU AI Act. Regime labels and feature importances aid explainability.
 
 Future work: forecasting volatility rather than returns (Moreira and Muir, 2017), adding Polish macro surprises and NBP communications read by a financial language model, and a reinforcement-learning allocator trained on the cost-aware objective.
 

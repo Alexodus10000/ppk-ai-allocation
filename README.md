@@ -22,7 +22,8 @@ all in PLN, built for a long-horizon individual investor saving in IKE / IKZE ac
    a PPK-style 70/30 fund, 60/40, 1/N, risk parity, a trend filter, cash, and the same optimiser fed with
    historical means. The evaluation includes bootstrap Sharpe tests, Diebold–Mariano forecast tests, deflated
    Sharpe ratios and robustness checks across
-   sub-periods, regimes, costs and risk aversion.
+   sub-periods, regimes, costs and risk aversion. A risk-budget variant, added after the main results and reported
+   as such, gives the AI the PPK fund's own ex-ante risk and maximises the forecast return within it.
 
 Validation is walk-forward with purged, date-based time-series cross-validation; no model sees future data
 (`tests/test_pipeline.py` checks this).
@@ -31,9 +32,12 @@ Validation is walk-forward with purged, date-based time-series cross-validation;
 
 `streamlit run app/streamlit_app.py` opens a plain-language dashboard (finance terms shown in brackets):
 
-- **Pick a risk profile** (Careful / Balanced / Adventurous), your monthly savings and a starting amount.
-- **What this means for you**: smaller falls, a smoother ride, growth per unit of risk and yearly growth,
-  each compared with a PPK-style fund, with an honest note on the trade-off.
+- **Pick a risk level**: *Same risk as PPK* (default: the AI may never take more risk than a PPK-style fund and
+  aims for the most growth within that limit) or *Calmer* (80% of PPK's risk), plus your monthly savings and a
+  starting amount.
+- **What this means for you**: yearly growth, smaller falls, a smoother ride and growth per unit of risk, each
+  compared with a PPK-style fund. At the same risk as PPK the AI mix grew 10.6% a year vs 9.2%, with a worst
+  fall of −13% vs −25% (Jan 2016 – Oct 2026, after costs).
 - **Monthly savings simulator**: how your złoty would have grown since 2016 with the AI mix vs a PPK-style fund,
   and the worst setback in each.
 - **Suggested mix for next month**, in % and in zł of your monthly amount, plus the current **market mood** (regime).

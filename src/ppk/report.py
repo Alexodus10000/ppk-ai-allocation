@@ -20,7 +20,9 @@ COLOR = {  # colour follows the entity, everywhere in the paper and the app
     "MV-Historical": SERIES[2],
     "Equal weight (1/N)": SERIES[3],
     "60/40": SERIES[4],
-    "AI-MLP": SERIES[6],
+    "AI-MLP": SERIES[5],
+    "AI-Ensemble (PPK risk)": SERIES[6],
+    "MV-Historical (PPK risk)": SERIES[2],
 }
 ASSET_COLOR = {"PL_EQ": SERIES[7], "GL_EQ": SERIES[0], "PL_BOND": SERIES[2], "GOLD": SERIES[3], "CASH": "#bdbdbd"}
 REGIME_COLOR = ["#84b9f3", "#f2a600", "#ec4647"]
@@ -51,7 +53,7 @@ def fig_cumulative(bts: dict, keys: list[str]):
         w = (1 + bts[k]["net"]).cumprod() * 100
         w = pd.concat([pd.Series([100.0], index=[w.index[0] - pd.offsets.MonthEnd(1)]), w])
         ax.plot(w.index, w.values, color=COLOR[k], label=f"{k}: PLN {w.iloc[-1]:.0f}",
-                lw=2.6 if k == "AI-Ensemble" else 1.8)
+                lw=2.6 if k.startswith("AI-Ensemble") else 1.8)
     ax.set_yscale("log")
     ax.yaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
     ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
@@ -69,7 +71,7 @@ def fig_drawdowns(bts: dict, keys: list[str]):
         ax.plot(dd.index, dd.values, color=COLOR[k], label=f"{k} (max {dd.min():.1f}%)")
     ax.set_ylabel("Drawdown (%)")
     ax.set_title("Drawdowns from previous peak", loc="left", color=TEXT)
-    ax.legend(loc="lower left", fontsize=8, ncol=2)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), fontsize=8, ncol=2)
     _save(fig, "fig2_drawdowns.png")
 
 

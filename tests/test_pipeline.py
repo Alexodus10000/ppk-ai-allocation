@@ -96,3 +96,17 @@ def test_deflated_sharpe_below_probabilistic():
     assert sr0 > 0
     assert probabilistic_sharpe(x, sr0) < probabilistic_sharpe(x, 0.0)
     assert expected_max_sharpe(trials[:1]) == 0.0
+
+
+def test_risk_budget_never_riskier_than_ppk():
+    """The PPK-risk portfolio respects every limit and its ex-ante volatility never exceeds the
+    PPK-style fund's, measured with the covariance known at the decision date."""
+    rng = np.random.default_rng(2)
+    sig = np.cov(rng.normal(0, [0.06, 0.04, 0.02, 0.04], size=(120, 4)).T)
+    wb = np.array([portfolio.STATIC["PPK 70/30"][a] for a in C.ASSETS])
+    mu = np.array([0.02, 0.015, 0.005, 0.01])
+    for frac in [0.5, 0.8, 1.0]:
+        w = portfolio.max_return_risk_budget(mu, sig, np.zeros(4), frac ** 2 * wb @ sig @ wb)
+        assert w @ sig @ w <= frac ** 2 * wb @ sig @ wb * (1 + 1e-6)
+        assert w.min() >= -1e-9 and w.sum() <= 1 + 1e-9
+        assert w[[0, 1]].sum() <= C.MAX_EQUITY_WEIGHT + 1e-9 and w.max() <= C.MAX_ASSET_WEIGHT + 1e-9

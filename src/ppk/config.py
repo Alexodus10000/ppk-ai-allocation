@@ -68,3 +68,7 @@ MAX_GOLD_WEIGHT = 0.20
 COST_BPS = 25              # one-way transaction cost per unit of turnover (basis points)
 COST_GRID_BPS = [0, 10, 25, 50, 100]
 RISK_AVERSION_GRID = [2.0, 5.0, 10.0]
+# Risk-budget variant (added after the main results; reported as such): maximise the forecast
+# return subject to an ex-ante volatility no higher than the PPK-style benchmark's.
+RISK_BUDGET_BENCHMARK = "PPK 70/30"
+RISK_BUDGET_FRACTIONS = [0.8, 1.0]   # app profiles: "Calmer" and "Same risk as PPK"

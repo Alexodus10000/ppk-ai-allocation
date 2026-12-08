@@ -25,6 +25,7 @@ from ppk import data, features, metrics, models, portfolio, report  # noqa: E402
 STRATEGY_NAMES = {"HIST": "MV-Historical", "RIDGE": "AI-Ridge", "RF": "AI-RandomForest",
                   "GBM": "AI-GradientBoosting", "MLP": "AI-MLP", "ENS": "AI-Ensemble"}
 MAIN = "AI-Ensemble"   # pre-specified main strategy (chosen before seeing out-of-sample results)
+RB_MAIN = "AI-Ensemble (PPK risk)"   # risk-budget variant, added after the main results
 SUBPERIODS = {
     "2016-2019 (pre-COVID)": ("2016-01-31", "2019-12-31"),
     "2020-2021 (COVID & recovery)": ("2020-01-31", "2021-12-31"),
@@ -66,9 +67,12 @@ def main(refresh: bool = False) -> None:
         weights[name] = portfolio.optimised_weights(mu, excess)
     dates = weights[MAIN].index
     weights.update(portfolio.benchmark_weights(dates, R, cash))
+    # Risk-budget variant: same ex-ante risk as the PPK-style fund (post hoc, see manuscript 3.3)
+    for m, name in [("ENS", RB_MAIN), ("HIST", "MV-Historical (PPK risk)")]:
+        weights[name] = portfolio.risk_budget_weights(fc[m].unstack("asset")[C.ASSETS], excess)
     bts = {k: portfolio.backtest(w, R, cash) for k, w in weights.items()}
 
-    order = [MAIN, "AI-MLP", "AI-GradientBoosting", "AI-RandomForest", "AI-Ridge", "MV-Historical",
+    order = [MAIN, RB_MAIN, "MV-Historical (PPK risk)", "AI-MLP", "AI-GradientBoosting", "AI-RandomForest", "AI-Ridge", "MV-Historical",
              "PPK 70/30", "60/40", "Equal weight (1/N)", "Risk parity", "Trend-filtered PPK", "Cash (WIBOR)"]
     perf = metrics.performance_table(bts).loc[order]
     report.save_table(perf, "table3_performance_net")
@@ -77,13 +81,14 @@ def main(refresh: bool = False) -> None:
     print("[4/6] Statistical tests and robustness")
     tests = {}
     for a, b in [(MAIN, "PPK 70/30"), (MAIN, "60/40"), (MAIN, "MV-Historical"), (MAIN, "Equal weight (1/N)"),
-                 ("AI-MLP", "PPK 70/30"), ("AI-MLP", "MV-Historical"), ("MV-Historical", "PPK 70/30")]:
+                 ("AI-MLP", "PPK 70/30"), ("AI-MLP", "MV-Historical"), ("MV-Historical", "PPK 70/30"),
+                 (RB_MAIN, "PPK 70/30"), (RB_MAIN, "MV-Historical (PPK risk)"), (RB_MAIN, "Equal weight (1/N)")]:
         tests[f"{a} vs {b}"] = metrics.sharpe_diff_test(bts[a], bts[b])
     report.save_table(pd.DataFrame(tests).T, "table4_sharpe_tests", ".3f")
     trials = [k for k in order if k != "Cash (WIBOR)"]   # every strategy tried counts as a trial
     report.save_table(metrics.deflated_sharpe_table(bts, trials), "table4b_deflated_sharpe", ".3f")
 
-    key = [MAIN, "AI-MLP", "MV-Historical", "PPK 70/30", "60/40", "Equal weight (1/N)"]
+    key = [MAIN, RB_MAIN, "AI-MLP", "MV-Historical", "PPK 70/30", "60/40", "Equal weight (1/N)"]
     rows = []
     for label, (s, e) in SUBPERIODS.items():
         for k in key:
@@ -99,7 +104,7 @@ def main(refresh: bool = False) -> None:
 
     cost_tab = pd.DataFrame({
         k: {c: metrics.sharpe(portfolio.backtest(weights[k], R, cash, c)["net"], bts[k]["cash"])
-            for c in C.COST_GRID_BPS} for k in [MAIN, "AI-MLP", "MV-Historical", "PPK 70/30", "Equal weight (1/N)"]
+            for c in C.COST_GRID_BPS} for k in [MAIN, RB_MAIN, "AI-MLP", "MV-Historical", "PPK 70/30", "Equal weight (1/N)"]
     })
     cost_tab.index.name = "Cost (bp)"
     report.save_table(cost_tab, "table6_cost_sensitivity")
@@ -142,9 +147,9 @@ def main(refresh: bool = False) -> None:
     print("[5/6] Interpretability and figures")
     imp = models.permutation_importance_oos(wf["fits"])
     report.save_table(imp, "table10_permutation_importance", ".3f")
-    plot_keys = [MAIN, "MV-Historical", "PPK 70/30", "60/40", "Equal weight (1/N)"]
+    plot_keys = [MAIN, RB_MAIN, "MV-Historical", "PPK 70/30", "Equal weight (1/N)"]
     report.fig_cumulative(bts, plot_keys)
-    report.fig_drawdowns(bts, [MAIN, "MV-Historical", "PPK 70/30", "Equal weight (1/N)"])
+    report.fig_drawdowns(bts, [MAIN, RB_MAIN, "PPK 70/30", "Equal weight (1/N)"])
     report.fig_weights(weights[MAIN], "AI-Ensemble allocation through time", "fig3_weights_ai_ensemble.png")
     report.fig_weights(weights["MV-Historical"], "MV-Historical allocation through time", "fig3b_weights_mv_hist.png")
     report.fig_regimes(regimes, state, names)

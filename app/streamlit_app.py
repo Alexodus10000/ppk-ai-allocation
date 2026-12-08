@@ -5,9 +5,11 @@ Run after ``python run_all.py``:
     streamlit run app/streamlit_app.py
 
 The app reads the out-of-sample forecasts and market regimes produced by the
-pipeline and re-runs the portfolio optimiser live for the risk profile (and, in
-the expert settings, the model, risk aversion, turnover penalty and trading
-cost) chosen by the user. Finance terms appear only in brackets.
+pipeline and re-runs the portfolio optimiser live. By default the AI portfolio
+takes the same risk as a PPK-style fund (an ex-ante volatility budget) and
+maximises the forecast return within it; the expert settings allow the
+research paper's mean-variance setting, another model, the turnover penalty and
+the trading cost. Finance terms appear only in brackets.
 """
 from __future__ import annotations
 
@@ -39,10 +41,10 @@ MOOD = {
     "Rising rates": ("Interest rates rising", "Bond yields are climbing, which usually hurts bonds.", "#f2a600"),
     "Stress": ("Market stress", "Fear is high and prices are swinging a lot.", "#ec4647"),
 }
-PROFILES = {  # plain-language risk profiles -> risk aversion (gamma) of the optimiser
-    "Careful": (10.0, "Fewer ups and downs, lower expected growth."),
-    "Balanced": (5.0, "A middle path. This is the setting used in the research paper."),
-    "Adventurous": (2.0, "More growth potential, bigger swings along the way."),
+PROFILES = {  # plain-language risk profiles -> share of the PPK-style fund's risk the AI may take
+    "Same risk as PPK (recommended)": (1.0, "The AI may never take more risk than a PPK-style fund, "
+                                            "and aims for the most growth within that limit."),
+    "Calmer": (0.8, "About a fifth less risk than a PPK-style fund, for a smoother ride."),
 }
 MODELS = {"ENS": "AI team of models (ensemble)", "MLP": "Neural network", "GBM": "Gradient boosting",
           "RF": "Random forest", "RIDGE": "Ridge regression", "HIST": "No AI (historical averages)"}
@@ -75,11 +77,16 @@ def load():
     return R, cash, fc, reg, w
 
 
-@st.cache_data
-def ai_weights(model: str, gamma: float, tau: float) -> pd.DataFrame:
+@st.cache_data(show_spinner="The AI is building your portfolio…")
+def ai_weights(model: str, mode: str, param: float, tau: float) -> pd.DataFrame:
+    """mode 'budget': highest forecast return at ``param`` x the PPK fund's risk (ex ante);
+    mode 'gamma': the research paper's mean-variance optimiser with risk aversion ``param``."""
     R, cash, fc, _, _ = load()
     mu = fc[model].unstack("asset")[C.ASSETS]
-    return portfolio.optimised_weights(mu, R.sub(cash, axis=0), gamma=gamma, tau=tau)
+    excess = R.sub(cash, axis=0)
+    if mode == "budget":
+        return portfolio.risk_budget_weights(mu, excess, vol_fraction=param, tau=tau)
+    return portfolio.optimised_weights(mu, excess, gamma=param, tau=tau)
 
 
 def simulate_savings(monthly_returns: pd.Series, monthly: float, start: float) -> pd.DataFrame:
@@ -111,9 +118,9 @@ R, cash, fc, reg, w_all = loaded
 # ---------------------------------------------------------------------- expert settings (sidebar)
 with st.sidebar:
     st.header("Expert settings")
-    st.caption("You can ignore these. The defaults match the research paper.")
+    st.caption("You can ignore these. The defaults are the recommended setting.")
     model = st.selectbox("Forecasting method", list(MODELS), format_func=MODELS.get)
-    manual = st.checkbox("Set risk aversion manually (γ)")
+    manual = st.checkbox("Use the paper's original setting (mean-variance, risk aversion γ)")
     gamma_manual = st.slider("Risk aversion (γ)", 1.0, 15.0, float(C.RISK_AVERSION), 0.5, disabled=not manual)
     tau = st.slider("Trading brake (turnover penalty τ)", 0.0, 0.5, float(C.TURNOVER_PENALTY), 0.01)
     cost = st.slider("Trading cost per trade (basis points)", 0, 100, C.COST_BPS, 5)
@@ -121,24 +128,24 @@ with st.sidebar:
 # ---------------------------------------------------------------------- header
 st.title("📈 PPK AI Allocator")
 st.markdown(
-    "**A smarter mix for the retirement money you control (IKE / IKZE accounts).** "
+    "**Same risk as PPK, more for your retirement.** "
     "In PPK you can't choose what your money is invested in. In your own IKE or IKZE account you can. "
-    "This tool uses artificial intelligence to suggest a monthly mix of investments and shows how it would have "
-    "done since 2016 compared with a typical PPK-style fund."
+    "This tool uses artificial intelligence to suggest a monthly mix of investments that never takes more risk "
+    "than a typical PPK-style fund, and shows how your savings would have grown since 2016 compared with that fund."
 )
 
 # ---------------------------------------------------------------------- user choices
 c1, c2, c3 = st.columns([1.3, 1, 1])
 with c1:
-    profile = st.radio("**1. How much risk are you comfortable with?**", list(PROFILES), index=1, horizontal=True)
+    profile = st.radio("**1. How much risk do you want to take?**", list(PROFILES), index=0, horizontal=True)
     st.caption(PROFILES[profile][1])
 with c2:
     monthly = st.number_input("**2. How much do you save each month? (zł)**", 0, 100_000, 500, 100)
 with c3:
     start_amt = st.number_input("**3. Starting amount (zł)**", 0, 10_000_000, 0, 1000)
 
-gamma = gamma_manual if manual else PROFILES[profile][0]
-w_ai = ai_weights(model, gamma, tau)
+mode, param = ("gamma", gamma_manual) if manual else ("budget", PROFILES[profile][0])
+w_ai = ai_weights(model, mode, param, tau)
 bt_ai = portfolio.backtest(w_ai, R, cash, cost)
 bt_ppk = portfolio.backtest(w_all.loc["PPK 70/30"], R, cash, cost)
 p_ai, p_ppk = metrics.performance(bt_ai), metrics.performance(bt_ppk)
@@ -159,7 +166,7 @@ def card(col, title, big, vs, term, good: bool):
                  f"<div class='vs'>{vs}</div><div class='term'>{term}</div></div>", unsafe_allow_html=True)
 
 
-k1, k2, k3, k4 = st.columns(4)
+k4, k1, k2, k3 = st.columns(4)
 dd_ai, dd_ppk = p_ai["Max DD (%)"], p_ppk["Max DD (%)"]
 card(k1, "Smaller falls in bad times", f"−{abs(dd_ai):.0f}%",
      f"Worst drop from a high point. PPK-style fund: −{abs(dd_ppk):.0f}%", "(maximum drawdown)", dd_ai > dd_ppk)
@@ -169,17 +176,19 @@ card(k2, "A smoother ride", f"{abs(vol_cut):.0%}",
      f"(typical yearly swing {p_ai['Vol (%)']:.1f}% vs {p_ppk['Vol (%)']:.1f}%)", "(volatility)", vol_cut > 0)
 card(k3, "Growth per unit of risk", f"{p_ai['Sharpe']:.2f}",
      f"PPK-style fund: {p_ppk['Sharpe']:.2f}. Higher is better.", "(Sharpe ratio)", p_ai["Sharpe"] > p_ppk["Sharpe"])
-card(k4, "Yearly growth", f"{p_ai['CAGR (%)']:.1f}%",
-     f"PPK-style fund: {p_ppk['CAGR (%)']:.1f}% a year", "(annual return, CAGR)", p_ai["CAGR (%)"] >= p_ppk["CAGR (%)"])
+card(k4, "More growth each year" if p_ai["CAGR (%)"] >= p_ppk["CAGR (%)"] else "Growth each year", f"{p_ai['CAGR (%)']:.1f}%",
+     f"a year, vs {p_ppk['CAGR (%)']:.1f}% for the PPK-style fund", "(annual return, CAGR)", p_ai["CAGR (%)"] >= p_ppk["CAGR (%)"])
 
 # Plain-language verdict
 gain_diff = sim_ai["balance"].iloc[-1] - sim_ppk["balance"].iloc[-1]
 if p_ai["CAGR (%)"] >= p_ppk["CAGR (%)"]:
-    verdict = "In this period the AI mix both **grew more** and **fell less** than the PPK-style fund."
+    verdict = (f"**The upside:** without taking more risk than a PPK-style fund, the AI mix **grew faster** "
+               f"({p_ai['CAGR (%)']:.1f}% vs {p_ppk['CAGR (%)']:.1f}% a year) **and fell less** in bad times "
+               f"(−{abs(p_ai['Max DD (%)']):.0f}% vs −{abs(p_ppk['Max DD (%)']):.0f}% at the worst point).")
 else:
-    verdict = (f"**The trade-off:** the AI mix fell much less in bad times, but grew a little slower "
-               f"({p_ai['CAGR (%)']:.1f}% vs {p_ppk['CAGR (%)']:.1f}% a year). It suits savers who would rather "
-               "sleep well than chase the last bit of growth.")
+    verdict = (f"**The trade-off:** this calmer mix fell much less in bad times, but grew a little slower "
+               f"({p_ai['CAGR (%)']:.1f}% vs {p_ppk['CAGR (%)']:.1f}% a year). For more growth, choose "
+               "**Same risk as PPK**.")
 st.info(verdict)
 
 st.divider()
@@ -256,15 +265,17 @@ with st.expander("ℹ️ How does it work? (30-second version)"):
    similar months together (unsupervised learning, Gaussian mixture model).
 3. **Several AI models estimate next month's returns** (random forest, gradient boosting, a neural network),
    learning only from the past and retrained every year.
-4. **It builds a balanced mix** that aims for growth while limiting risk and avoiding unnecessary trading
-   (mean-variance optimisation with a turnover penalty). Limits: at most 80% in stocks, 60% in any one
-   investment and 20% in gold.
+4. **It builds the mix with the most expected growth that is never riskier than a PPK-style fund**, measured
+   with data available at the time (return maximisation under a volatility budget, with a turnover penalty to
+   avoid unnecessary trading). Limits: at most 80% in stocks, 60% in any one investment and 20% in gold.
 """)
 with st.expander("⚖️ Honest limits"):
     st.markdown("""
-- Most of the benefit comes from **spreading money beyond Polish stocks** (diversification), not from the AI
-  predicting the market. A simple equal split across the four investments did about as well.
-- The differences are **not statistically proven** over ten years of data (bootstrap test, p ≥ 0.14).
+- At the same risk as PPK, the AI mix beat the PPK-style fund with **borderline statistical significance**
+  (bootstrap test, p = 0.05). This setting was added after the original study, so treat it as promising,
+  not proven.
+- Much of the benefit comes from **spreading money beyond Polish stocks** (diversification). A simple equal
+  split across the four investments did nearly as well (growth per unit of risk 0.86 vs 0.94).
 - **Past results do not guarantee future results.** This is a university research prototype, **not investment advice**.
 """)
 
@@ -273,7 +284,7 @@ with st.expander("📊 Expert view: full statistics and history"):
     t1, t2, t3 = st.tabs(["Performance table", "Mix over time", "Market mood over time"])
     with t1:
         bts = {"AI portfolio": bt_ai, "PPK 70/30": bt_ppk}
-        for b in ["60/40", "Equal weight (1/N)", "Risk parity", "Cash (WIBOR)"]:
+        for b in ["MV-Historical (PPK risk)", "60/40", "Equal weight (1/N)", "Risk parity", "Cash (WIBOR)"]:
             bts[b] = portfolio.backtest(w_all.loc[b], R, cash, cost)
         st.dataframe(metrics.performance_table(bts).style.format("{:.2f}"), use_container_width=True)
     with t2:
