@@ -5,7 +5,7 @@
 Poles save, but rarely invest: in 2025, 49% of Polish household financial assets sat in cash and deposits, against 30% in the EU (Eurostat), and about 70% of Poles hold no shares, bonds, funds or ETFs, although 29% of non-investors say they want to start (ING Think / IPSOS, 2026). In PPK, savers cannot choose what their fund buys. In their own IKE / IKZE retirement accounts they can. This project builds an AI allocation for a first-time investor's money and explains it in plain language and in złoty, against the PPK default they already know.
 
 Capstone project for *AI for Finance* (Prof. Josep Gisbert), Type A (free application).
-The manuscript is in [`paper/manuscript.md`](paper/manuscript.md).
+The manuscript is in [`paper/manuscript.md`](paper/manuscript.md) (also as [PDF](paper/manuscript.pdf) and [Word](paper/manuscript.docx)).
 
 ## What it does
 
@@ -30,19 +30,23 @@ Validation is walk-forward with purged, date-based time-series cross-validation;
 
 ## The app, for everyday savers
 
-`streamlit run app/streamlit_app.py` opens a plain-language dashboard (finance terms shown in brackets):
+`streamlit run app/streamlit_app.py` opens a plain-language dashboard (finance terms shown in brackets) for a
+saver moving money from a bank deposit into an IKE / IKZE account:
 
-- **Pick a risk level**: *Same risk as PPK* (default: the AI may never take more risk than a PPK-style fund and
-  aims for the most growth within that limit) or *Calmer* (80% of PPK's risk), plus your monthly savings and a
-  starting amount.
+- **Your situation**: years until retirement, monthly savings and the savings you move in now.
+- **Pick a risk level**: *Same risk as PPK* (the AI may never take more risk than a PPK-style fund and aims for the
+  most growth within that limit) or *Calmer* (80% of PPK's risk). Like a target-date PPK fund, *Calmer* is
+  recommended when retirement is less than 15 years away.
 - **What this means for you**: yearly growth, smaller falls, a smoother ride and growth per unit of risk, each
   compared with a PPK-style fund. At the same risk as PPK the AI mix grew 10.6% a year vs 9.2%, with a worst
   fall of −13% vs −25% (Jan 2016 – Oct 2026, after costs).
 - **Monthly savings simulator**: how your złoty would have grown since 2016 with the AI mix vs a PPK-style fund
-  and vs a bank deposit (WIBOR 3M after the 19% tax on interest), and the worst setback in each.
+  vs a bank deposit (WIBOR 3M after the 19% tax on interest) and vs a simple no-AI equal split, which shows how much
+  of the gain is diversification and how much the AI adds; plus the worst setback and the months it took to recover.
 - **Tax bonus of IKE / IKZE**: the 19% capital-gains tax an IKE avoids on your simulated gains, and the yearly
   IKZE tax refund at your income-tax rate (2026 limits: IKE 28,260 zł, IKZE 11,304 zł or 16,956 zł if self-employed).
 - **Suggested mix for next month**, in % and in zł of your monthly amount, plus the current **market mood** (regime).
+- **How to start** in three steps, and the honest limits of the results.
 - An **expert view** (sidebar and expanders) with the full statistics, the model choice and the cost settings.
 
 ## Reproduce everything

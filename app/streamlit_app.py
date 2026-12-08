@@ -30,6 +30,8 @@ APP = C.RESULTS / "app"
 AI_COLOR, PPK_COLOR, PAID_COLOR, BANK_COLOR = "#257de0", "#f47230", "#9c9c9c", "#00b894"
 BELKA_TAX = 0.19  # Polish tax on interest and capital gains
 IKE_LIMIT, IKZE_LIMIT, IKZE_LIMIT_SELF = 28_260, 11_304, 16_956  # 2026 yearly contribution limits (zł)
+LONG_HORIZON = 15  # years to retirement below which the calmer profile is recommended
+EW_COLOR = "#8e6cc9"
 PIT_RATES = {"12%": 0.12, "32%": 0.32, "19% (self-employed, flat tax)": 0.19}
 ASSET_NAME = {
     "PL_EQ": "Polish companies (stocks)",
@@ -45,7 +47,7 @@ MOOD = {
     "Stress": ("Market stress", "Fear is high and prices are swinging a lot.", "#ec4647"),
 }
 PROFILES = {  # plain-language risk profiles -> share of the PPK-style fund's risk the AI may take
-    "Same risk as PPK (recommended)": (1.0, "The AI may never take more risk than a PPK-style fund, "
+    "Same risk as PPK": (1.0, "The AI may never take more risk than a PPK-style fund, "
                                             "and aims for the most growth within that limit."),
     "Calmer": (0.8, "About a fifth less risk than a PPK-style fund, for a smoother ride."),
 }
@@ -108,6 +110,19 @@ def worst_setback(sim: pd.DataFrame) -> float:
     return float((gain - gain.cummax()).min())
 
 
+def months_to_recover(monthly_returns: pd.Series) -> int:
+    """Months from the start of the deepest fall until the value regains its previous high (to the end if never)."""
+    wealth = (1 + monthly_returns).cumprod()
+    peak = wealth.cummax()
+    dd = wealth / peak - 1
+    trough = dd.idxmin()
+    start = wealth.loc[:trough].idxmax()
+    after = wealth.loc[trough:]
+    back = after[after >= peak.loc[trough]]
+    end = back.index[0] if len(back) else wealth.index[-1]
+    return int(((wealth.index > start) & (wealth.index <= end)).sum())
+
+
 def zl(x: float) -> str:
     return f"{x:,.0f} zł".replace(",", " ")
 
@@ -131,23 +146,30 @@ with st.sidebar:
 # ---------------------------------------------------------------------- header
 st.title("📈 PPK AI Allocator")
 st.markdown(
-    "**Same risk as PPK, more for your retirement.** "
-    "Most Poles keep their savings in bank deposits and never invest; many say they would like to start "
-    "but don't know how. A good first step is your own IKE or IKZE account, where, unlike in PPK, you choose "
-    "what your money is invested in. "
-    "This tool uses artificial intelligence to suggest a monthly mix of investments that never takes more risk "
-    "than a typical PPK-style fund, and shows how your savings would have grown since 2016 compared with that fund."
+    "**Move your savings from a bank deposit into investing, without taking more risk than PPK.** "
+    "Half of Polish household savings sit in bank deposits, and seven in ten Poles don't invest at all, although "
+    "many would like to start. The only investment most people already have, PPK, puts much of its money in "
+    "Polish stocks, which have been volatile. This tool builds a ready monthly plan for your own IKE or IKZE "
+    "retirement account: a spread of investments whose risk the AI keeps at or below a PPK-style fund's, with "
+    "everything shown in złoty, against a bank deposit, a PPK-style fund and a simple no-AI split."
 )
 
 # ---------------------------------------------------------------------- user choices
-c1, c2, c3 = st.columns([1.3, 1, 1])
+c0, c1, c2, c3 = st.columns([0.9, 1.3, 1, 1])
+with c0:
+    years_left = st.number_input("**1. Years until you retire**", 0, 50, 30, 1)
+far = years_left >= LONG_HORIZON
 with c1:
-    profile = st.radio("**1. How much risk do you want to take?**", list(PROFILES), index=0, horizontal=True)
-    st.caption(PROFILES[profile][1])
+    # Like a target-date PPK fund, savers close to retirement are steered to the calmer setting.
+    profile = st.radio("**2. How much risk do you want to take?**", list(PROFILES), index=0 if far else 1,
+                       horizontal=True, key=f"profile_{far}",
+                       format_func=lambda k: k + (" (recommended)" if (k == "Calmer") != far else ""))
+    st.caption(PROFILES[profile][1] + ("" if far else
+               f" Recommended because you retire in under {LONG_HORIZON} years: there is less time to recover from a fall."))
 with c2:
-    monthly = st.number_input("**2. How much do you save each month? (zł)**", 0, 100_000, 500, 100)
+    monthly = st.number_input("**3. How much do you save each month? (zł)**", 0, 100_000, 500, 100)
 with c3:
-    start_amt = st.number_input("**3. Starting amount (zł)**", 0, 10_000_000, 0, 1000)
+    start_amt = st.number_input("**4. Savings you move in now (zł)**", 0, 10_000_000, 0, 1000)
 
 mode, param = ("gamma", gamma_manual) if manual else ("budget", PROFILES[profile][0])
 w_ai = ai_weights(model, mode, param, tau)
@@ -156,6 +178,8 @@ bt_ppk = portfolio.backtest(w_all.loc["PPK 70/30"], R, cash, cost)
 p_ai, p_ppk = metrics.performance(bt_ai), metrics.performance(bt_ppk)
 sim_ai = simulate_savings(bt_ai["net"], monthly, start_amt)
 sim_ppk = simulate_savings(bt_ppk["net"], monthly, start_amt)
+bt_ew = portfolio.backtest(w_all.loc["Equal weight (1/N)"], R, cash, cost)  # the simple no-AI alternative
+sim_ew = simulate_savings(bt_ew["net"], monthly, start_amt)
 # What most Poles do instead: a bank deposit at the WIBOR rate (generous: deposits usually pay less), after tax
 sim_bank = simulate_savings(cash.reindex(bt_ai.index).fillna(0) * (1 - BELKA_TAX), monthly, start_amt)
 start_label, end_label = f"{bt_ai.index[0]:%B %Y}", f"{bt_ai.index[-1]:%B %Y}"
@@ -221,6 +245,9 @@ fig.add_trace(go.Scatter(x=sim_bank.index, y=sim_bank["balance"], name="Bank dep
 fig.add_trace(go.Scatter(x=sim_ppk.index, y=sim_ppk["balance"], name="PPK-style fund", mode="lines",
                          line=dict(color=PPK_COLOR, width=2.5),
                          hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>PPK-style fund</extra>"))
+fig.add_trace(go.Scatter(x=sim_ew.index, y=sim_ew["balance"], name="Simple equal split (no AI)", mode="lines",
+                         line=dict(color=EW_COLOR, width=2, dash="dot"),
+                         hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>Simple equal split</extra>"))
 fig.add_trace(go.Scatter(x=sim_ai.index, y=sim_ai["balance"], name="AI portfolio", mode="lines",
                          line=dict(color=AI_COLOR, width=3.5),
                          hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>AI portfolio</extra>"))
@@ -229,16 +256,27 @@ fig.update_layout(height=380, hovermode="x unified", margin=dict(l=0, r=0, t=10,
 st.plotly_chart(fig, use_container_width=True)
 
 ws_ai, ws_ppk = worst_setback(sim_ai), worst_setback(sim_ppk)
+rec_ai, rec_ppk = months_to_recover(bt_ai["net"]), months_to_recover(bt_ppk["net"])
 st.markdown(
     f"Saving **{zl(monthly)} a month** from {start_label}: at the worst moment your gains would have been "
     f"**{zl(abs(ws_ai))} below their previous high** with the AI portfolio, versus **{zl(abs(ws_ppk))}** "
-    "with the PPK-style fund. Smaller setbacks make it easier to keep saving through a crisis."
+    f"with the PPK-style fund. After its worst fall the AI portfolio took **{rec_ai} months** to get back to its "
+    f"previous high, against **{rec_ppk} months** for the PPK-style fund. Falls like these are normal; the investors "
+    "who lose most are those who sell during them. Smaller setbacks make it easier to keep saving through a crisis."
 )
 if bank_diff > 0:
     st.success(f"**Why start investing?** Most Polish savings sit in bank deposits. Over the same years, the same "
                f"{zl(monthly)} a month would have ended **{zl(bank_diff)} higher** in the AI portfolio than in a deposit.")
+ew_end, ppk_end, ai_end = sim_ew["balance"].iloc[-1], sim_ppk["balance"].iloc[-1], sim_ai["balance"].iloc[-1]
+st.markdown(
+    f"**Where the advantage comes from.** A simple equal split across the four investments, with no AI, would have "
+    f"reached {zl(ew_end)} ({'+' if ew_end >= ppk_end else '−'}{zl(abs(ew_end - ppk_end))} vs the PPK-style fund): "
+    f"spreading your money beyond Polish stocks does much of the work. The AI added "
+    f"{'+' if ai_end >= ew_end else '−'}{zl(abs(ai_end - ew_end))} on top by steering the mix within its risk limit, "
+    "an extra that is promising but not yet statistically proven.")
 st.caption("Bank deposit: earns the interbank rate (WIBOR 3M) minus the 19% tax on interest. Real deposits usually "
-           "pay less than WIBOR, so this line flatters the bank.")
+           "pay less than WIBOR, so this line flatters the bank. Simple equal split: 25% each in Polish stocks, "
+           "global stocks, Polish bonds and gold, rebalanced monthly.")
 
 st.divider()
 
@@ -301,6 +339,16 @@ with right:
 st.divider()
 
 # ---------------------------------------------------------------------- how it works + honesty
+st.subheader("🚀 How to start")
+h1, h2, h3 = st.columns(3)
+h1.markdown("**1. Open an IKE or IKZE account** at a brokerage (most Polish brokers offer them online). "
+            "IKZE gives tax back every year; IKE makes gains tax-free. You can have both.")
+h2.markdown("**2. Set up a monthly transfer** of the amount you chose, and split it as in the suggested mix "
+            "above, using low-cost index funds (ETFs) for each type of investment.")
+h3.markdown("**3. Come back once a month** to see the updated mix, and keep saving through bad months: "
+            "selling in a fall is what turns a temporary loss into a real one.")
+st.write("")
+
 with st.expander("ℹ️ How does it work? (30-second version)"):
     st.markdown("""
 1. **It looks at the market every month.** Prices, the złoty, interest rates and the market 'fear index'.
@@ -319,6 +367,8 @@ with st.expander("⚖️ Honest limits"):
   not proven.
 - Much of the benefit comes from **spreading money beyond Polish stocks** (diversification). A simple equal
   split across the four investments did nearly as well (growth per unit of risk 0.86 vs 0.94).
+- The results use US-listed index funds as stand-ins; in an IKE/IKZE you would buy European (UCITS) equivalents,
+  whose returns differ slightly. The Polish bond series is a model-based index.
 - **Past results do not guarantee future results.** This is a university research prototype, **not investment advice**.
 """)
 

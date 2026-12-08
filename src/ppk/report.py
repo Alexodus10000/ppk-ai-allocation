@@ -97,10 +97,9 @@ def fig_regimes(regimes: pd.DataFrame, state: pd.DataFrame, names: list[str]):
                   edgecolor="white", linewidth=0.6)
     ax1.set_ylim(0, 100)
     ax1.set_ylabel("Regime probability (%)")
-    ax1.set_title("Out-of-sample market regimes (Gaussian mixture, re-estimated yearly)", loc="left", color=TEXT)
-    ax1.legend(loc="lower center", bbox_to_anchor=(0.5, 1.08), ncol=3, fontsize=8)
+    ax1.legend(loc="lower left", bbox_to_anchor=(0.0, 1.0), ncol=3, fontsize=8, borderaxespad=0.2)
     ax1.set_title("Out-of-sample market regimes (Gaussian mixture, re-estimated yearly)",
-                  loc="left", color=TEXT, pad=24)
+                  loc="left", color=TEXT, pad=22)
     v = state["vix"].loc[p.index]
     ax2.plot(v.index, v.values, color=TEXT2, lw=1.5)
     ax2.set_ylabel("VIX")
