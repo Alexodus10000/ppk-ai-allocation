@@ -269,7 +269,7 @@ fig.add_trace(go.Scatter(x=sim_ai.index, y=sim_ai["balance"], name="AI portfolio
                          hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>AI portfolio</extra>"))
 fig.update_layout(height=380, hovermode="x unified", margin=dict(l=0, r=0, t=10, b=0),
                   yaxis_title="Your savings (zł)", legend=dict(orientation="h", y=1.08))
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(fig, width="stretch")
 
 ws_ai, ws_ppk = worst_setback(sim_ai), worst_setback(sim_ppk)
 rec_ai, rec_ppk = months_to_recover(bt_ai["net"]), months_to_recover(bt_ppk["net"])
@@ -306,8 +306,8 @@ st.markdown(
     f"−{abs(p_ew['Max DD (%)']):.0f}%, against −{abs(dd_ppk):.0f}% for the PPK-style fund, and reached "
     f"{zl(ew_end)} ({'+' if ew_end >= ppk_end else '−'}{zl(abs(ew_end - ppk_end))} vs the PPK-style fund). "
     f"The AI steered the mix within its risk limit and ended {'+' if ai_end >= ew_end else '−'}"
-    f"{zl(abs(ai_end - ew_end))} vs the equal split. That extra is promising but not statistically proven, "
-    "and it depends on the trading-brake setting.")
+    f"{zl(abs(ai_end - ew_end))} vs the equal split. That extra is not proven: it depends on the trading-brake "
+    "setting, and in a test on German and Italian savers the AI forecasts did worse than simple historical averages.")
 st.caption("Bank deposit: earns the interbank rate (WIBOR 3M) minus the 19% tax on interest. Real deposits usually "
            "pay less than WIBOR, so this line flatters the bank. Simple equal split: 25% each in Polish stocks, "
            "global stocks, Polish bonds and gold, rebalanced monthly. Prices: Eurostat consumer price index (HICP) "
@@ -357,7 +357,7 @@ with left:
         hovertemplate="%{y}: %{x:.0f}%<extra></extra>"))
     fig.update_layout(height=280, margin=dict(l=0, r=10, t=10, b=0), xaxis=dict(visible=False,
                       range=[0, max(75, cur.max() * 140)]), yaxis=dict(automargin=True))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     st.caption(f"Amounts show how this month's {zl(monthly)} would be split. "
                "The mix is re-checked every month.")
 with right:
@@ -404,6 +404,9 @@ with st.expander("⚖️ Honest limits"):
 - Most of the benefit comes from **investing at all** and **spreading money beyond Polish stocks**
   (diversification). A simple equal split did nearly as well (growth per unit of risk 0.86 vs 0.94), and the AI
   beat it only with a moderate trading brake (τ between 0.02 and 0.05), not with none or a stronger one.
+- **Tested elsewhere:** in a test fixed in advance for German and Italian savers, the same risk-capped design beat
+  a home-biased fund in both countries, but simple historical averages did better than the AI forecasts. The
+  spread of investments and the risk ceiling are what carry over; treat the AI steering as an optional extra.
 - **Keep your PPK**: employer and state contributions are free money this tool does not replace.
 - The results use US-listed index funds as stand-ins; in an IKE/IKZE you would buy European (UCITS) equivalents,
   whose returns differ slightly. The Polish bond series is a model-based index that no ETF tracks; a Polish
@@ -416,9 +419,10 @@ with st.expander("📊 Expert view: full statistics and history"):
     t1, t2, t3 = st.tabs(["Performance table", "Mix over time", "Market mood over time"])
     with t1:
         bts = {"AI portfolio": bt_ai, "PPK 70/30": bt_ppk}
-        for b in ["MV-Historical (PPK risk)", "60/40", "Equal weight (1/N)", "Risk parity", "Cash (WIBOR)"]:
+        for b in ["MV-Historical (PPK risk)", "AR(1) (PPK risk)", "60/40", "Equal weight (1/N)", "Risk parity",
+                  "Vol-managed PPK (EWMA)", "Cash (WIBOR)"]:
             bts[b] = portfolio.backtest(w_all.loc[b], R, cash, cost)
-        st.dataframe(metrics.performance_table(bts).style.format("{:.2f}"), use_container_width=True)
+        st.dataframe(metrics.performance_table(bts).style.format("{:.2f}"), width="stretch")
     with t2:
         w = w_ai.copy()
         w["CASH"] = (1 - w.sum(axis=1)).clip(lower=0)
@@ -430,13 +434,13 @@ with st.expander("📊 Expert view: full statistics and history"):
                                      hovertemplate="%{x|%b %Y}: %{y:.0f}%<extra>" + ASSET_NAME[a] + "</extra>"))
         fig.update_layout(height=360, yaxis=dict(range=[0, 100], title="Share of portfolio (%)"),
                           hovermode="x unified")
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
     with t3:
         fig = go.Figure()
         for r in reg.columns:
             fig.add_trace(go.Scatter(x=reg.index, y=reg[r] * 100, name=MOOD.get(r, (r,))[0], stackgroup="one",
                                      line=dict(width=0.5, color="white"), fillcolor=MOOD.get(r, ("", "", "#ccc"))[2]))
         fig.update_layout(height=360, yaxis=dict(range=[0, 100], title="Probability (%)"), hovermode="x unified")
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
 st.caption("Data: Yahoo Finance and FRED (OECD), all values in złoty. Code: github.com/Alexodus10000/ppk-ai-allocation")

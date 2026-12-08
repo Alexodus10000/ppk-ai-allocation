@@ -1,0 +1,29 @@
+name: Reproduce
+
+# On every push: run the leakage and timing tests, check that the manuscript matches the committed
+# results, rebuild every table and figure from the committed data snapshot, and check again.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install pinned dependencies
+        run: pip install -r requirements.txt
+      - name: Leakage and timing tests
+        run: python -m pytest -q
+      - name: Manuscript matches committed results
+        run: python check_manuscript.py
+      - name: Rebuild every result from the data snapshot
+        run: python run_all.py
+      - name: Manuscript matches rebuilt results
+        run: python check_manuscript.py

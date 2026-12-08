@@ -1,5 +1,7 @@
 # PPK AI Allocator
 
+[![Reproduce](https://github.com/Alexodus10000/ppk-ai-allocation/actions/workflows/reproduce.yml/badge.svg)](https://github.com/Alexodus10000/ppk-ai-allocation/actions/workflows/reproduce.yml)
+
 **Can machine learning beat a PPK fund? AI asset allocation for Polish savers moving beyond bank deposits, in złoty.**
 
 Poles save, but rarely invest: in 2025, 49% of Polish household financial assets sat in cash and deposits, against 30% in the EU (Eurostat), and about 70% of Poles hold no shares, bonds, funds or ETFs, although 29% of non-investors say they want to start (ING Think / IPSOS, 2026). Deposits have not kept pace with prices: since 2016, 500 zł a month in a deposit (WIBOR 3M after tax) lost about 9,000 zł of buying power. In PPK, savers cannot choose what their fund buys. In their own IKE / IKZE retirement accounts they can. This project builds an AI allocation for a first-time investor's money and explains it in plain language and in złoty, against the PPK default they already know. It complements PPK rather than replacing it: employer and state contributions make staying in PPK worthwhile, so the study compares portfolios, not accounts.
@@ -19,12 +21,18 @@ all in PLN, built for a long-horizon individual investor saving in IKE / IKZE ac
 3. **Portfolio construction**: forecasts go into a cost-aware mean-variance optimiser with retail diversification limits
    (equity ≤ 80%, the PPK ceiling, so the comparison is like-for-like; any asset ≤ 60%; gold ≤ 20%).
 4. **Evaluation** (Lecture 5): walk-forward backtest from January 2016 to October 2026, net of transaction costs, against
-   a PPK-style 70/30 fund, 60/40, 1/N, risk parity, a trend filter, cash, and the same optimiser fed with
-   historical means. The evaluation includes bootstrap Sharpe tests, Diebold–Mariano forecast tests, deflated
+   a PPK-style 70/30 fund, 60/40, 1/N, risk parity, a trend filter, cash, the same optimiser fed with
+   historical means, and two classical time-series models: AR(1) return forecasts and an EWMA
+   volatility-managed PPK fund. The evaluation includes bootstrap Sharpe tests, Diebold–Mariano forecast tests, deflated
    Sharpe ratios and robustness checks across
    sub-periods, regimes, costs and risk aversion. A risk-capped variant, added after the main results and reported
    as such, maximises the forecast return with ex-ante risk capped at the PPK fund's (the cap binds in about 5% of
-   months), with a sensitivity analysis over the turnover penalty τ (Table 7b).
+   months), with a sensitivity analysis over the turnover penalty τ.
+5. **External validation** (pre-specified): because that variant was designed after the Polish results, the
+   frozen pipeline is re-run for German and Italian savers in euros. The code, data and hypotheses were
+   committed before the first run ([`src/ppk/external.py`](src/ppk/external.py)). The risk-capped design beats a
+   home-biased 70/30 fund in both markets (p = 0.009 and 0.041) but not 1/N, and there historical means beat
+   the AI forecasts.
 
 Validation is walk-forward with purged, date-based time-series cross-validation; no model sees future data
 (`tests/test_pipeline.py` checks this).
@@ -58,12 +66,15 @@ git clone https://github.com/Alexodus10000/ppk-ai-allocation.git
 cd ppk-ai-allocation
 python -m venv .venv && source .venv/bin/activate     # or: conda create -n ppk python=3.13
 pip install -r requirements.txt
-python run_all.py          # ~2 minutes; writes results/tables, results/figures, results/app
-python -m pytest -q        # leakage, timing and statistics tests
+python run_all.py          # ~5 minutes; writes results/tables, results/figures, results/app
+python -m pytest -q        # leakage and timing tests
+python check_manuscript.py # every key number in the paper matches results/tables, word limits respected
 streamlit run app/streamlit_app.py                    # interactive dashboard
 ```
 
-`run_all.py` uses the raw data snapshot committed in `data/raw/`, so results reproduce exactly.
+`run_all.py` uses the raw data snapshot committed in `data/raw/`, so results reproduce exactly. The GitHub
+Actions workflow ([`.github/workflows/reproduce.yml`](.github/workflows/reproduce.yml)) runs the tests, rebuilds
+everything from that snapshot on a clean machine and checks the manuscript on every push.
 `python run_all.py --refresh` downloads fresh data from Yahoo Finance, FRED and Eurostat instead; later data
 revisions may change the numbers slightly.
 
@@ -78,29 +89,32 @@ revisions may change the numbers slightly.
 | `src/ppk/models.py` | Regime model, forecasting models, purged time-series CV, walk-forward loop, importance |
 | `src/ppk/portfolio.py` | Optimiser, benchmark rules, cost-aware backtest |
 | `src/ppk/metrics.py` | Sharpe, Sortino, drawdowns, CVaR, turnover, bootstrap Sharpe test, Diebold–Mariano, deflated Sharpe |
+| `src/ppk/external.py` | Pre-specified external validation for German and Italian savers |
 | `src/ppk/report.py` | Figures and tables |
 | `app/streamlit_app.py` | Consumer dashboard: risk profiles, savings simulator (vs PPK and a bank deposit), IKE/IKZE tax bonus, next-month mix; expert re-optimisation |
-| `tests/test_pipeline.py` | Tests that features do not use future data and that backtest timing is correct |
+| `tests/test_pipeline.py` | Tests that features (Polish and external) and benchmarks do not use future data and that backtest timing is correct |
+| `check_manuscript.py` | Checks 92 numbers in the manuscript against the result tables, plus the word limits |
 | `paper/manuscript.md` | Manuscript |
 
 ### Manuscript ↔ code
 
-| Manuscript item | File produced by `run_all.py` |
+| Manuscript item | File produced by `run_all.py` (in `results/tables/` or `results/figures/`) |
 |---|---|
-| Table 1 Data summary | `results/tables/table1_data_summary.md` |
-| Table 2 Forecast accuracy | `results/tables/table2_oos_r2.md`, `table2b_forecast_accuracy_pooled.md` |
-| Table 2c Diebold–Mariano tests | `results/tables/table2c_diebold_mariano.md` |
-| Table 3 Portfolio performance | `results/tables/table3_performance_net.md` (gross: `table3b`) |
-| Table 4 Sharpe tests | `results/tables/table4_sharpe_tests.md` |
-| Table 4b Deflated Sharpe ratios | `results/tables/table4b_deflated_sharpe.md` |
-| Table 5 Sub-periods | `results/tables/table5_subperiod_sharpe.md`, `table5b_subperiod_maxdd.md` |
-| Table 6 Costs, Table 7 risk aversion | `table6_cost_sensitivity.md`, `table7_risk_aversion_sensitivity.md` |
-| Table 7b Risk-capped variant vs τ | `table7b_risk_budget_tau.md` |
-| Tables 8–9 Regimes | `table8_regime_profile.md`, `table9_regime_conditional_excess_return.md` |
-| Table 10 Feature importance | `table10_permutation_importance.md` |
-| Figures 1–6 | `results/figures/fig1_…png` to `fig6_…png` |
-| Table 11 Savings in today's money | `table11_savings_real.md` |
-| Annex hyper-parameters | `results/tables/annex_hyperparameters.md` |
+| Table 1 Data summary | `table1_data_summary.md` |
+| Table 2 Out-of-sample R² | `table2_oos_r2.md` (pooled hit rates: `table2b_forecast_accuracy_pooled.md`) |
+| Table 3 Diebold–Mariano tests | `table2c_diebold_mariano.md` |
+| Table 4 Net performance | `table3_performance_net.md` (gross: `table3b_performance_gross.md`) |
+| Table 5 Savings in today's money | `table11_savings_real.md` |
+| Table 6 Bootstrap Sharpe tests | `table4_sharpe_tests.md` |
+| Table 7 Deflated Sharpe ratios | `table4b_deflated_sharpe.md` |
+| Table 8 Sub-periods | `table5_subperiod_sharpe.md`, `table5b_subperiod_maxdd.md` |
+| Table 9 Risk-capped variant vs τ | `table7b_risk_budget_tau.md` |
+| Table 10 External validation | `table12_external_validation.md`, `table12b_external_tests.md` |
+| Table 11 Regime profiles | `table8_regime_profile.md` |
+| Table 12 Scorecard | assembled from Tables 4, 6, 8, 9 and 10 |
+| Figures 1–3 | `fig1_cumulative_wealth.png`, `fig2_drawdowns.png`, `fig3_weights_ai_ensemble.png` |
+| Figures 4–6 | `fig6_cost_sensitivity.png`, `fig4_regimes.png`, `fig5_feature_importance.png` |
+| Annex | `annex_hyperparameters.md`, `table6_cost_sensitivity.md`, `table7_risk_aversion_sensitivity.md`, `table9_regime_conditional_excess_return.md`, `table10_permutation_importance.md` |
 
 ## Data sources (all free)
 
@@ -114,6 +128,8 @@ revisions may change the numbers slightly.
 | WIBOR 3M (cash) | OECD via FRED | `IR3TIB01PLM156N` |
 | US 10Y yield | OECD via FRED | `IRLTLT01USM156N` |
 | Polish consumer prices (HICP) | Eurostat | `prc_hicp_minr`, PL, all items, 2025 = 100 |
+| External validation: German, Italian equities | iShares MSCI Germany / Italy ETFs, Yahoo Finance | `EWG`, `EWI` × EUR/USD (`EURUSD=X`); `EURCHF=X` |
+| External validation: 10Y yields, 3M rates | OECD via FRED | `IRLTLT01DEM156N`, `IR3TIB01DEM156N`, `IRLTLT01ITM156N`, `IR3TIB01ITM156N` |
 
 ## Disclaimer
 

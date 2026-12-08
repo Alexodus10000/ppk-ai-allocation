@@ -10,3 +10,5 @@
 | AI-Ensemble (PPK risk) vs PPK 70/30                |         0.347 |        0.026 |         0.693 |                 0.049 |
 | AI-Ensemble (PPK risk) vs MV-Historical (PPK risk) |         0.215 |       -0.016 |         0.483 |                 0.087 |
 | AI-Ensemble (PPK risk) vs Equal weight (1/N)       |         0.078 |       -0.157 |         0.327 |                 0.321 |
+| AI-Ensemble (PPK risk) vs AR(1) (PPK risk)         |         0.197 |       -0.046 |         0.489 |                 0.134 |
+| Vol-managed PPK (EWMA) vs PPK 70/30                |         0.008 |       -0.103 |         0.116 |                 0.436 |

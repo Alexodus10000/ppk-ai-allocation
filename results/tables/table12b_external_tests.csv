@@ -1,0 +1,11 @@
+Market,Test,Sharpe diff,90% CI low,90% CI high,p-value (one-sided)
+Germany,AI-Ensemble (risk-capped) vs Home-biased 70/30,0.30241002822930596,0.15901892661696787,0.49061416521177664,0.0086
+Germany,AI-Ensemble (risk-capped) vs Equal weight (1/N),-0.02645866563085042,-0.2117738407920391,0.16175701431559533,0.5942
+Germany,AI-Ensemble (risk-capped) vs MV-Historical (risk-capped),-0.14683103977668932,-0.3004217871517408,0.011312279311943434,0.943
+Germany,AI-Ensemble vs Home-biased 70/30,0.2970106393781001,0.07175585661936865,0.5679238842837402,0.0354
+Germany,Pooled out-of-sample R2 of AI-Ensemble (%),-1.7408014331190547,,,
+Italy,AI-Ensemble (risk-capped) vs Home-biased 70/30,0.24718844857072686,-0.0037656151465319657,0.4810653694113083,0.0406
+Italy,AI-Ensemble (risk-capped) vs Equal weight (1/N),-0.06524957465381676,-0.3732994235286788,0.18301447028474394,0.6636
+Italy,AI-Ensemble (risk-capped) vs MV-Historical (risk-capped),-0.2319730599010309,-0.40945868105427896,-0.08455594060656414,0.9816
+Italy,AI-Ensemble vs Home-biased 70/30,0.1691594790454426,-0.11396843351997563,0.4364889431637048,0.1626
+Italy,Pooled out-of-sample R2 of AI-Ensemble (%),-2.0726572539979227,,,
