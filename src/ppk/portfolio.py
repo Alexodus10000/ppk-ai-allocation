@@ -1,0 +1,128 @@
+"""Portfolio construction, benchmark rules and the cost-aware backtest.
+
+Weights are chosen at month-end ``t`` with information up to ``t`` and earn the
+returns of month ``t+1``. Whatever is not invested in the four risky assets is
+held in cash (WIBOR 3M). All portfolios are long-only.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from scipy.optimize import minimize
+from sklearn.covariance import LedoitWolf
+
+from . import config as C
+
+A = C.ASSETS
+_IDX = {a: i for i, a in enumerate(A)}
+
+
+# --------------------------------------------------------------------------- optimiser
+def covariance(excess: pd.DataFrame, t: pd.Timestamp, window: int = C.COV_WINDOW) -> np.ndarray:
+    """Ledoit-Wolf shrunk covariance of monthly excess returns over the trailing window up to ``t``."""
+    hist = excess.loc[:t].tail(window).dropna()
+    return LedoitWolf().fit(hist.values).covariance_
+
+
+def mean_variance(mu: np.ndarray, sigma: np.ndarray, w_prev: np.ndarray,
+                  gamma: float = C.RISK_AVERSION, tau: float = C.TURNOVER_PENALTY) -> np.ndarray:
+    """max_w  w'mu - gamma/2 w'Sigma w - tau ||w - w_prev||^2
+
+    subject to 0 <= w_i <= MAX_ASSET_WEIGHT, w_gold <= MAX_GOLD_WEIGHT,
+    w_PL_EQ + w_GL_EQ <= MAX_EQUITY_WEIGHT and sum(w) <= 1 (rest in cash).
+    """
+    n = len(mu)
+
+    def obj(w):
+        d = w - w_prev
+        return -(w @ mu - 0.5 * gamma * w @ sigma @ w - tau * d @ d)
+
+    def grad(w):
+        return -(mu - gamma * sigma @ w - 2 * tau * (w - w_prev))
+
+    eq_idx = [_IDX[a] for a in C.EQUITY_ASSETS]
+    cons = [
+        {"type": "ineq", "fun": lambda w: 1.0 - w.sum(), "jac": lambda w: -np.ones(n)},
+        {"type": "ineq", "fun": lambda w: C.MAX_EQUITY_WEIGHT - w[eq_idx].sum(),
+         "jac": lambda w: -np.isin(np.arange(n), eq_idx).astype(float)},
+    ]
+    bounds = [(0.0, C.MAX_GOLD_WEIGHT if a == "GOLD" else C.MAX_ASSET_WEIGHT) for a in A]
+    x0 = np.clip(w_prev, 0, None)
+    res = minimize(obj, x0, jac=grad, bounds=bounds, constraints=cons, method="SLSQP",
+                   options={"maxiter": 500, "ftol": 1e-12})
+    w = np.clip(res.x, 0.0, None)
+    return w / max(1.0, w.sum())
+
+
+def optimised_weights(mu: pd.DataFrame, excess: pd.DataFrame, gamma: float = C.RISK_AVERSION,
+                      tau: float = C.TURNOVER_PENALTY) -> pd.DataFrame:
+    """Sequentially optimised weights for each decision date in ``mu`` (date x asset)."""
+    w_prev = np.zeros(len(A))
+    out = {}
+    for t in mu.index:
+        w = mean_variance(mu.loc[t, A].values, covariance(excess, t), w_prev, gamma, tau)
+        out[t] = w
+        w_prev = w
+    return pd.DataFrame.from_dict(out, orient="index", columns=A)
+
+
+# --------------------------------------------------------------------------- benchmarks
+STATIC = {
+    # Stylised long-dated PPK fund: equity share within the statutory 60-80% band,
+    # with a home bias towards Polish equities; the debt part in Polish government bonds.
+    "PPK 70/30": {"PL_EQ": 0.40, "GL_EQ": 0.30, "PL_BOND": 0.30, "GOLD": 0.0},
+    "60/40": {"PL_EQ": 0.30, "GL_EQ": 0.30, "PL_BOND": 0.40, "GOLD": 0.0},
+    "Equal weight (1/N)": {a: 0.25 for a in A},
+}
+
+
+def benchmark_weights(dates: pd.DatetimeIndex, returns: pd.DataFrame, cash: pd.Series) -> dict[str, pd.DataFrame]:
+    out = {"Cash (WIBOR)": pd.DataFrame(0.0, index=dates, columns=A)}
+    for name, w in STATIC.items():
+        out[name] = pd.DataFrame([w] * len(dates), index=dates)[A]
+
+    # Risk parity (naive): inverse trailing 12-month volatility across the risky assets.
+    vol = returns.rolling(12).std()
+    inv = 1.0 / vol.loc[dates]
+    out["Risk parity"] = inv.div(inv.sum(axis=1), axis=0)[A]
+
+    # Time-series momentum filter on the PPK mix: hold an asset only if its trailing
+    # 12-month return beats cash over the same period, otherwise move that sleeve to cash.
+    logp = np.log1p(returns).cumsum()
+    mom = np.expm1(logp - logp.shift(12))
+    cash12 = np.expm1(np.log1p(cash).rolling(12).sum())
+    on = mom.gt(cash12, axis=0).loc[dates]
+    ppk = pd.Series(STATIC["PPK 70/30"])[A]
+    out["Trend-filtered PPK"] = on.astype(float).mul(ppk, axis=1)
+    return out
+
+
+# --------------------------------------------------------------------------- backtest
+def backtest(weights: pd.DataFrame, returns: pd.DataFrame, cash: pd.Series,
+             cost_bps: float = C.COST_BPS) -> pd.DataFrame:
+    """Monthly backtest net of proportional transaction costs.
+
+    ``weights.loc[t]`` is held over month ``t+1``. Turnover at ``t`` is measured
+    against the weights drifted by month-``t`` returns, so it reflects the trades
+    actually needed. The first allocation is assumed costless for every strategy.
+    """
+    dates = weights.index
+    nxt = returns.shift(-1).loc[dates, A]
+    cash_nxt = cash.shift(-1).loc[dates]
+    valid = nxt.notna().all(axis=1)
+    w, nxt, cash_nxt = weights[valid], nxt[valid], cash_nxt[valid]
+
+    gross = (w * nxt).sum(axis=1) + (1 - w.sum(axis=1)) * cash_nxt
+
+    # Weights at the end of the holding month after price drift
+    drift = w * (1 + nxt)
+    drift = drift.div(1 + gross, axis=0)
+    prev = drift.shift(1)
+    prev.iloc[0] = w.iloc[0]
+    turnover = (w - prev).abs().sum(axis=1)
+    cost = turnover * cost_bps / 1e4
+    net = gross - cost
+
+    out = pd.DataFrame({"gross": gross, "net": net, "cash": cash_nxt, "turnover": turnover, "cost": cost})
+    out.index = out.index + pd.offsets.MonthEnd(1)  # label each return by the month it is earned
+    return out

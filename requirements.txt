@@ -1,0 +1,13 @@
+# Python 3.13 (tested). Exact versions used to produce the results in the manuscript.
+numpy==2.5.2
+pandas==3.0.5
+scipy==1.18.1
+scikit-learn==1.9.1
+statsmodels==0.15.0
+matplotlib==3.11.1
+yfinance==1.7.0
+pandas-datareader==0.11.1
+tabulate==0.10.0
+streamlit==1.68.0
+plotly==7.2.0
+pytest==9.2.0

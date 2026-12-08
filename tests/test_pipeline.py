@@ -1,0 +1,71 @@
+"""Leakage and timing tests. Run with:  python -m pytest -q"""
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from ppk import config as C  # noqa: E402
+from ppk import data, features, models, portfolio  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def d():
+    return data.build_monthly()
+
+
+def _truncate(d, end):
+    out = dict(d)
+    out["returns"] = d["returns"].loc[:end]
+    out["cash"] = d["cash"].loc[:end]
+    out["market"] = d["market"].loc[:end]
+    out["daily_pln"] = d["daily_pln"].loc[:end]
+    out["daily"] = d["daily"].loc[:end]
+    return out
+
+
+def test_features_do_not_use_future_data(d):
+    """Features dated t must be identical whether or not data after t exists."""
+    cut = pd.Timestamp("2019-06-30")
+    full, _ = features.build_panel(d)
+    trunc, _ = features.build_panel(_truncate(d, cut))
+    cols = features.ASSET_FEATURES + features.MARKET_FEATURES
+    a = full.loc[:cut, cols]
+    b = trunc.loc[:cut, cols]
+    pd.testing.assert_frame_equal(a, b)
+
+
+def test_target_is_next_month_excess_return(d):
+    panel, _ = features.build_panel(d)
+    t = pd.Timestamp("2018-03-31")
+    expected = d["returns"].loc["2018-04-30", "PL_EQ"] - d["cash"].loc["2018-04-30"]
+    assert np.isclose(panel.loc[(t, "PL_EQ"), "target"], expected)
+
+
+def test_cv_splits_are_ordered_and_purged():
+    dates = pd.date_range("2011-01-31", periods=100, freq="ME")
+    for tr, va in models.date_cv_splits(dates, n_splits=4, gap=1):
+        assert tr.max() < va.min()
+        gap_months = (pd.Timestamp(va.min()).to_period("M") - pd.Timestamp(tr.max()).to_period("M")).n
+        assert gap_months >= 2  # at least one purged month between blocks
+
+
+def test_backtest_uses_next_month_returns(d):
+    R, cash = d["returns"], d["cash"]
+    t = pd.Timestamp("2017-05-31")
+    w = pd.DataFrame([[1.0, 0, 0, 0]], index=[t], columns=C.ASSETS)
+    bt = portfolio.backtest(w, R, cash, cost_bps=0)
+    assert bt.index[0] == pd.Timestamp("2017-06-30")
+    assert np.isclose(bt["gross"].iloc[0], R.loc["2017-06-30", "PL_EQ"])
+
+
+def test_optimiser_respects_constraints():
+    rng = np.random.default_rng(0)
+    a = rng.normal(size=(60, 4)) * 0.03
+    sigma = np.cov(a.T)
+    w = portfolio.mean_variance(np.array([0.05, 0.05, 0.05, 0.05]), sigma, np.zeros(4))
+    assert (w >= -1e-9).all() and w.sum() <= 1 + 1e-9
+    assert w[:2].sum() <= C.MAX_EQUITY_WEIGHT + 1e-6
+    assert w[3] <= C.MAX_GOLD_WEIGHT + 1e-6

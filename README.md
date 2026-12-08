@@ -1,0 +1,85 @@
+# PPK AI Allocator
+
+**Regime-aware machine-learning asset allocation for Polish retirement savers: can AI beat a PPK-style fund in złoty?**
+
+Capstone project for *AI for Finance* (Prof. Josep Gisbert), Type A (free application).
+The manuscript is in [`paper/manuscript.md`](paper/manuscript.md).
+
+## What it does
+
+A monthly, long-only portfolio of Polish equities, global equities, Polish government bonds, gold and cash,
+all in PLN, built for a long-horizon Polish saver (PPK / IKE / IKZE retirement accounts):
+
+1. **Unsupervised learning**: a Gaussian-mixture model labels market regimes (calm / rising rates / stress)
+   from VIX, Polish equity volatility, USD/PLN, Polish yield changes and the yield curve.
+2. **Supervised learning**: ridge regression, random forest, gradient boosting and a neural network (MLP),
+   plus an ensemble, forecast each asset's next-month excess return from 21 features.
+3. **Portfolio construction**: forecasts go into a cost-aware mean-variance optimiser with PPK-like limits
+   (equity ≤ 80%, any asset ≤ 60%, gold ≤ 20%).
+4. **Evaluation**: walk-forward backtest from January 2016 to October 2026, net of transaction costs, against
+   a PPK-style 70/30 fund, 60/40, 1/N, risk parity, a trend filter, cash, and the same optimiser fed with
+   historical means. The evaluation includes bootstrap Sharpe tests and robustness checks across
+   sub-periods, regimes, costs and risk aversion.
+
+## Reproduce everything
+
+```bash
+git clone https://github.com/Alexodus10000/ppk-ai-allocation.git
+cd ppk-ai-allocation
+python -m venv .venv && source .venv/bin/activate     # or: conda create -n ppk python=3.13
+pip install -r requirements.txt
+python run_all.py          # ~2 minutes; writes results/tables, results/figures, results/app
+python -m pytest -q        # leakage / timing tests
+streamlit run app/streamlit_app.py                    # interactive dashboard
+```
+
+`run_all.py` uses the raw data snapshot committed in `data/raw/`, so results reproduce exactly.
+`python run_all.py --refresh` downloads fresh data from Yahoo Finance and FRED instead; later data
+revisions may change the numbers slightly.
+
+## Repository map
+
+| Path | Content |
+|---|---|
+| `run_all.py` | Single entry point: data → features → models → backtests → tables/figures → app data |
+| `src/ppk/config.py` | Every parameter of the study (sample, constraints, costs, CV, seeds) |
+| `src/ppk/data.py` | Download, caching, cleaning, PLN conversion, synthetic bond index |
+| `src/ppk/features.py` | Feature engineering with explicit look-ahead safeguards |
+| `src/ppk/models.py` | Regime model, forecasting models, purged time-series CV, walk-forward loop, importance |
+| `src/ppk/portfolio.py` | Optimiser, benchmark rules, cost-aware backtest |
+| `src/ppk/metrics.py` | Sharpe, Sortino, drawdowns, CVaR, turnover, stationary-bootstrap Sharpe test |
+| `src/ppk/report.py` | Figures and tables |
+| `app/streamlit_app.py` | Dashboard: live re-optimisation for any risk aversion, cost and model |
+| `tests/test_pipeline.py` | Tests that features do not use future data and that backtest timing is correct |
+| `paper/manuscript.md` | Manuscript |
+
+### Manuscript ↔ code
+
+| Manuscript item | File produced by `run_all.py` |
+|---|---|
+| Table 1 Data summary | `results/tables/table1_data_summary.md` |
+| Table 2 Forecast accuracy | `results/tables/table2_oos_r2.md`, `table2b_forecast_accuracy_pooled.md` |
+| Table 3 Portfolio performance | `results/tables/table3_performance_net.md` (gross: `table3b`) |
+| Table 4 Sharpe tests | `results/tables/table4_sharpe_tests.md` |
+| Table 5 Sub-periods | `results/tables/table5_subperiod_sharpe.md`, `table5b_subperiod_maxdd.md` |
+| Table 6 Costs, Table 7 risk aversion | `table6_cost_sensitivity.md`, `table7_risk_aversion_sensitivity.md` |
+| Tables 8–9 Regimes | `table8_regime_profile.md`, `table9_regime_conditional_excess_return.md` |
+| Table 10 Feature importance | `table10_permutation_importance.md` |
+| Figures 1–6 | `results/figures/fig1_…png` to `fig6_…png` |
+| Annex hyper-parameters | `results/tables/annex_hyperparameters.md` |
+
+## Data sources (all free)
+
+| Series | Source | Ticker / ID |
+|---|---|---|
+| Polish equities | iShares MSCI Poland ETF, Yahoo Finance | `EPOL` × USD/PLN |
+| Global equities | iShares MSCI ACWI ETF, Yahoo Finance | `ACWI` × USD/PLN |
+| Gold | SPDR Gold Shares, Yahoo Finance | `GLD` × USD/PLN |
+| FX, volatility | Yahoo Finance | `USDPLN=X`, `EURPLN=X`, `^VIX` |
+| Polish 10Y yield (synthetic bond index) | OECD via FRED | `IRLTLT01PLM156N` |
+| WIBOR 3M (cash) | OECD via FRED | `IR3TIB01PLM156N` |
+| US 10Y yield | OECD via FRED | `IRLTLT01USM156N` |
+
+## Disclaimer
+
+Research prototype for an academic course. Not investment advice.
