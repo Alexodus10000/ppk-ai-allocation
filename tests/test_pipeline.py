@@ -122,3 +122,26 @@ def test_savings_in_today_money():
     rising = flat.copy()
     rising.iloc[-1] = 200.0   # prices double in the last month
     assert metrics.paid_in_today_money(dates, 100.0, rising) == pytest.approx(800.0)
+
+
+def test_external_market_features_do_not_use_future_data():
+    """The external-validation data (Italy) pass the same look-ahead check as the Polish data."""
+    from ppk import external
+
+    d_it = external.build_monthly("Italy")
+    cut = pd.Timestamp("2019-06-30")
+    full, _ = features.build_panel(d_it)
+    trunc, _ = features.build_panel(_truncate(d_it, cut))
+    cols = features.ASSET_FEATURES + features.MARKET_FEATURES
+    pd.testing.assert_frame_equal(full.loc[:cut, cols], trunc.loc[:cut, cols])
+
+
+def test_vol_managed_weights_use_past_data_only(d):
+    """The EWMA volatility-managed benchmark at t must not change when later data are deleted."""
+    excess = d["returns"].sub(d["cash"], axis=0)
+    dates = excess.index[24:]
+    cut = dates[40]
+    full = portfolio.vol_managed_weights(dates, excess)
+    trunc = portfolio.vol_managed_weights(dates[dates <= cut], excess.loc[:cut])
+    pd.testing.assert_frame_equal(full.loc[:cut], trunc)
+    assert (full.sum(axis=1) <= 1 + 1e-12).all()

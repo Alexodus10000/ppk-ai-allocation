@@ -154,6 +154,27 @@ def benchmark_weights(dates: pd.DatetimeIndex, returns: pd.DataFrame, cash: pd.S
     return out
 
 
+def vol_managed_weights(dates: pd.DatetimeIndex, excess: pd.DataFrame, bench: str = "PPK 70/30",
+                        lam: float = 0.94) -> pd.DataFrame:
+    """Classical volatility management (Moreira & Muir, 2017) of a static benchmark.
+
+    Risk is forecast with an EWMA (RiskMetrics, an integrated GARCH(1,1)) covariance of monthly
+    excess returns. Each month the benchmark is scaled by min(1, average forecast volatility so far /
+    current forecast volatility), with the rest in cash: it holds the benchmark in normal times and
+    cuts risk when volatility is forecast to be high. Only data up to each date are used.
+    """
+    wb = np.array([STATIC[bench][a] for a in A])
+    x = excess[A].dropna()
+    S = x.iloc[:12].cov().values
+    vols = {}
+    for t, row in x.iloc[12:].iterrows():
+        S = lam * S + (1 - lam) * np.outer(row.values, row.values)
+        vols[t] = np.sqrt(wb @ S @ wb)
+    vol = pd.Series(vols)
+    scale = (vol.expanding().mean() / vol).clip(upper=1.0)
+    return pd.DataFrame(np.outer(scale.reindex(dates).values, wb), index=dates, columns=A)
+
+
 # --------------------------------------------------------------------------- backtest
 def backtest(weights: pd.DataFrame, returns: pd.DataFrame, cash: pd.Series,
              cost_bps: float = C.COST_BPS) -> pd.DataFrame:

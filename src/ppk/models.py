@@ -34,7 +34,7 @@ warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
 ML_MODELS = ["RIDGE", "RF", "GBM", "MLP"]
 ENSEMBLE_MEMBERS = ["RF", "GBM", "MLP"]
-ALL_FORECASTS = ["HIST"] + ML_MODELS + ["ENS"]
+ALL_FORECASTS = ["HIST", "AR"] + ML_MODELS + ["ENS"]   # AR = classical time-series benchmark
 
 
 # --------------------------------------------------------------------------- regimes
@@ -198,6 +198,9 @@ def walk_forward(panel: pd.DataFrame, state: pd.DataFrame, verbose: bool = True)
         # Naive benchmark: expanding historical mean excess return of each asset.
         hist_mean = train.groupby(level="asset")["target"].mean()
         out["HIST"] = test.index.get_level_values("asset").map(hist_mean).values
+        # Classical time-series benchmark: per-asset AR(1), i.e. OLS of next-month excess return
+        # on this month's return, estimated on the same training rows.
+        out["AR"] = ar1_forecast(train, test)
 
         models = {}
         for name in ML_MODELS:
@@ -215,6 +218,17 @@ def walk_forward(panel: pd.DataFrame, state: pd.DataFrame, verbose: bool = True)
     regimes = pd.concat(reg_blocks).sort_index()
     return {"forecasts": forecasts, "regimes": regimes, "params": pd.DataFrame(params_log), "fits": fits,
             "targets": panel["target"]}
+
+
+def ar1_forecast(train: pd.DataFrame, test: pd.DataFrame) -> np.ndarray:
+    """Per-asset AR(1) forecasts: target_t = a + b * r_t, fitted by OLS on ``train``."""
+    pred = pd.Series(np.nan, index=test.index)
+    for a in C.ASSETS:
+        tr = train.xs(a, level="asset")
+        b1, b0 = np.polyfit(tr["mom_1"].values, tr["target"].values, 1)
+        idx = test.index.get_level_values("asset") == a
+        pred[idx] = b0 + b1 * test.loc[idx, "mom_1"].values
+    return pred.values
 
 
 def forecast_metrics(forecasts: pd.DataFrame, targets: pd.Series) -> pd.DataFrame:

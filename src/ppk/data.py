@@ -89,9 +89,16 @@ def build_monthly(refresh: bool = False) -> dict[str, pd.DataFrame]:
         ``market``   month-end market-state variables (levels and yields)
         ``daily``    cleaned daily closes (used for realised-volatility features)
     """
-    daily = _download_yahoo(refresh)
-    fred = _download_fred(refresh)
+    return assemble(_download_yahoo(refresh), _download_fred(refresh))
 
+
+def assemble(daily: pd.DataFrame, fred: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Turn raw daily closes and FRED yields into the monthly dataset (see ``build_monthly``).
+
+    ``daily`` needs the columns EPOL (home equity ETF, USD), ACWI, GLD, USDPLN (home currency per
+    USD), EURPLN (a second exchange rate) and VIX; ``fred`` needs PL10Y, PL3M and US10Y. The
+    external-validation markets (``external.py``) pass their own series under these names.
+    """
     # ---- daily cleaning: business days only, forward-fill short holiday gaps (max 5 days).
     daily = daily.sort_index()
     daily = daily[daily.index.dayofweek < 5]

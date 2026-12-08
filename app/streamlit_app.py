@@ -52,7 +52,8 @@ PROFILES = {  # plain-language risk profiles -> share of the PPK-style fund's ri
     "Calmer": (0.8, "About a fifth less risk than a PPK-style fund, for a smoother ride."),
 }
 MODELS = {"ENS": "AI team of models (ensemble)", "MLP": "Neural network", "GBM": "Gradient boosting",
-          "RF": "Random forest", "RIDGE": "Ridge regression", "HIST": "No AI (historical averages)"}
+          "RF": "Random forest", "RIDGE": "Ridge regression", "AR": "Classical time-series model (AR(1))",
+          "HIST": "No AI (historical averages)"}
 
 st.set_page_config(page_title="PPK AI Allocator", page_icon="📈", layout="wide")
 st.markdown("""
