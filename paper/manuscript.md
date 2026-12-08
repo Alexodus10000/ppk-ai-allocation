@@ -14,9 +14,9 @@ PPK (*Pracownicze Plany Kapitałowe*), the default Polish retirement plan, inves
 
 ## 1. Introduction and Business Problem
 
-Since 2019, PPK has auto-enrolled Polish employees into target-date funds. Funds far from their target date must keep 60–80% in equities and favour Polish stocks; participants cannot choose what their fund buys. The retirement money a Polish individual does control sits in the voluntary, tax-advantaged IKE and IKZE accounts, where a brokerage account can hold listed ETFs. **The client of this project is that individual investor.** Should their portfolio copy the PPK default, or can a data-driven allocation do better? Two features make the problem distinctive. First, Polish equities are volatile: 19.4% annualised in PLN over 2010–2026 (Table 1), against 11.8% for global equities. Second, the złoty weakens in global sell-offs, adding to crisis losses. Savers then face deep drawdowns, as in 2020 and 2022, when inflation and the war in Ukraine hit Polish equities and bonds together, and such drawdowns push retail investors to stop contributing.
+Poles save, but rarely invest. In 2025, 49% of Polish household financial assets sat in cash and deposits, against 30% in the EU (Eurostat, 2026); about 70% of Poles hold no shares, bonds, funds or ETFs, yet 29% of non-investors want to start (Kasek, 2026). Since 2019, PPK has auto-enrolled employees into target-date funds that hold 60–80% in equities, favour Polish stocks and offer no choice. The money an individual does control sits in the voluntary, tax-advantaged IKE and IKZE accounts (about 2 million at end-2025; KNF, 2026), where a brokerage account can hold listed ETFs. **The client of this project is a first-time investor opening such an account.** Should they copy the PPK default, or can a data-driven allocation do better? Two features make the problem distinctive. First, Polish equities are volatile: 19.4% annualised in PLN over 2010–2026 (Table 1), against 11.8% for global equities. Second, the złoty weakens in global sell-offs, adding to crisis losses. Deep drawdowns, as in 2020 and 2022, push new investors to stop contributing.
 
-**Financial objective.** Construct a monthly-rebalanced, long-only portfolio in PLN for an individual long-horizon investor that **maximises the net-of-cost Sharpe ratio and reduces the maximum drawdown relative to a PPK-style 70/30 fund**, the default the investor would otherwise copy. It must respect prudent retail diversification limits: equities ≤ 80% (the PPK ceiling, so the comparison is like-for-like), any single asset ≤ 60%, gold ≤ 20%. Success is defined *ex ante* with five criteria:
+**Financial objective.** Construct a monthly-rebalanced, long-only portfolio in PLN for this investor that **maximises the net-of-cost Sharpe ratio and reduces the maximum drawdown relative to a PPK-style 70/30 fund**, the default the investor would otherwise copy. It must respect prudent retail diversification limits: equities ≤ 80% (the PPK ceiling, so the comparison is like-for-like), any single asset ≤ 60%, gold ≤ 20%. Success is defined *ex ante* with five criteria:
 
 1. A higher net Sharpe ratio than the PPK-style benchmark.
 2. A smaller maximum drawdown and 5% CVaR than that benchmark.
@@ -24,7 +24,7 @@ Since 2019, PPK has auto-enrolled Polish employees into target-date funds. Funds
 4. Robustness across sub-periods, market regimes, trading costs and risk aversion.
 5. Statistical significance under a bootstrap test.
 
-**Why machine learning, and why not only simpler methods?** Expected returns are plausibly non-linear and state-dependent. Momentum behaves differently in high- and low-volatility markets, and the złoty's link to equities changes in stress. Tree ensembles and neural networks capture such interactions without the analyst specifying them, and extract real signal in equities (Gu, Kelly and Xiu, 2020). An unsupervised regime model adds a compact, interpretable description of the market state (Ang and Bekaert, 2002). Against this, financial returns have a very low signal-to-noise ratio (Israel, Kelly and Moskowitz, 2020), and naive diversification is famously hard to beat out of sample (DeMiguel, Garlappi and Uppal, 2009). Every AI model is therefore benchmarked against classical alternatives (ridge, historical means, 1/N, risk parity, a trend rule), so the value of AI is measured rather than assumed.
+**Why machine learning, and why not only simpler methods?** Expected returns are plausibly non-linear and state-dependent. Momentum behaves differently in high- and low-volatility markets, and the złoty's link to equities changes in stress. Tree ensembles and neural networks capture such interactions unaided (Gu, Kelly and Xiu, 2020). An unsupervised regime model adds an interpretable description of the market state (Ang and Bekaert, 2002). Against this, financial returns have a very low signal-to-noise ratio (Israel, Kelly and Moskowitz, 2020), and naive diversification is famously hard to beat out of sample (DeMiguel, Garlappi and Uppal, 2009). Every AI model is therefore benchmarked against classical alternatives (ridge, historical means, 1/N, risk parity, a trend rule).
 
 ## 2. Data and Methodology
 
@@ -281,10 +281,13 @@ Future work: forecasting volatility rather than returns (Moreira and Muir, 2017)
 - DeMiguel, V., Garlappi, L., & Uppal, R. (2009). Optimal versus naive diversification. *Review of Financial Studies*, 22(5).
 - Diebold, F. X., & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics*, 13(3).
 - ESMA (2024). Public statement on the use of artificial intelligence in the provision of retail investment services, 30 May 2024.
+- Eurostat (2026). Households – statistics on financial assets and liabilities. *Statistics Explained*.
 - Gu, S., Kelly, B., & Xiu, D. (2020). Empirical asset pricing via machine learning. *Review of Financial Studies*, 33(5).
 - Hamilton, J. D. (1989). A new approach to the economic analysis of nonstationary time series and the business cycle. *Econometrica*, 57(2).
 - Harvey, D., Leybourne, S., & Newbold, P. (1997). Testing the equality of prediction mean squared errors. *International Journal of Forecasting*, 13(2).
 - Israel, R., Kelly, B., & Moskowitz, T. (2020). Can machines "learn" finance? *Journal of Investment Management*, 18(2).
+- Kasek, L. (2026). How Polish households are saving and investing in 2026. *ING Think*.
+- KNF (2026). Individual retirement accounts (IKE) and individual retirement security accounts (IKZE): data at end-2025. Polish Financial Supervision Authority.
 - Kritzman, M., Page, S., & Turkington, D. (2012). Regime shifts: implications for dynamic strategies. *Financial Analysts Journal*, 68(3).
 - Ledoit, O., & Wolf, M. (2004). A well-conditioned estimator for large-dimensional covariance matrices. *Journal of Multivariate Analysis*, 88(2).
 - López de Prado, M. (2018). *Advances in Financial Machine Learning*. Wiley.

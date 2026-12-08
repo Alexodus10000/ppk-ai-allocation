@@ -129,7 +129,9 @@ with st.sidebar:
 st.title("📈 PPK AI Allocator")
 st.markdown(
     "**Same risk as PPK, more for your retirement.** "
-    "In PPK you can't choose what your money is invested in. In your own IKE or IKZE account you can. "
+    "Most Poles keep their savings in bank deposits and never invest; many say they would like to start "
+    "but don't know how. A good first step is your own IKE or IKZE account, where, unlike in PPK, you choose "
+    "what your money is invested in. "
     "This tool uses artificial intelligence to suggest a monthly mix of investments that never takes more risk "
     "than a typical PPK-style fund, and shows how your savings would have grown since 2016 compared with that fund."
 )

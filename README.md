@@ -2,7 +2,7 @@
 
 **Regime-aware machine-learning asset allocation for Polish individual investors: can AI beat a PPK-style fund in złoty?**
 
-In PPK, savers cannot choose what their fund buys. In their own IKE / IKZE retirement accounts they can. This project builds an AI allocation for that money and compares it with the static, home-biased PPK default.
+Poles save, but rarely invest: in 2025, 49% of Polish household financial assets sat in cash and deposits, against 30% in the EU (Eurostat), and about 70% of Poles hold no shares, bonds, funds or ETFs, although 29% of non-investors say they want to start (ING Think / IPSOS, 2026). In PPK, savers cannot choose what their fund buys. In their own IKE / IKZE retirement accounts they can. This project builds an AI allocation for a first-time investor's money and explains it in plain language and in złoty, against the PPK default they already know.
 
 Capstone project for *AI for Finance* (Prof. Josep Gisbert), Type A (free application).
 The manuscript is in [`paper/manuscript.md`](paper/manuscript.md).
