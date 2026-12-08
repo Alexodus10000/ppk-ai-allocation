@@ -6,7 +6,7 @@ Run after ``python run_all.py``:
 
 The app reads the out-of-sample forecasts and market regimes produced by the
 pipeline and re-runs the portfolio optimiser live. By default the AI portfolio
-takes the same risk as a PPK-style fund (an ex-ante volatility budget) and
+takes no more risk than a PPK-style fund (an ex-ante volatility cap) and
 maximises the forecast return within it; the expert settings allow the
 research paper's mean-variance setting, another model, the turnover penalty and
 the trading cost. Finance terms appear only in brackets.
@@ -47,8 +47,8 @@ MOOD = {
     "Stress": ("Market stress", "Fear is high and prices are swinging a lot.", "#ec4647"),
 }
 PROFILES = {  # plain-language risk profiles -> share of the PPK-style fund's risk the AI may take
-    "Same risk as PPK": (1.0, "The AI may never take more risk than a PPK-style fund, "
-                                            "and aims for the most growth within that limit."),
+    "No more risk than PPK": (1.0, "The AI aims for the most growth but may never take more risk than a PPK-style "
+                                   "fund. The limit is a ceiling, not a target: it was reached in only 1 month in 20."),
     "Calmer": (0.8, "About a fifth less risk than a PPK-style fund, for a smoother ride."),
 }
 MODELS = {"ENS": "AI team of models (ensemble)", "MLP": "Neural network", "GBM": "Gradient boosting",
@@ -133,6 +133,15 @@ if loaded is None:
     st.stop()
 R, cash, fc, reg, w_all = loaded
 
+
+@st.cache_data
+def load_hicp():
+    f = APP / "hicp.csv"
+    return pd.read_csv(f, index_col=0, parse_dates=True).iloc[:, 0] if f.exists() else None
+
+
+hicp = load_hicp()
+
 # ---------------------------------------------------------------------- expert settings (sidebar)
 with st.sidebar:
     st.header("Expert settings")
@@ -148,11 +157,16 @@ st.title("📈 PPK AI Allocator")
 st.markdown(
     "**Move your savings from a bank deposit into investing, without taking more risk than PPK.** "
     "Half of Polish household savings sit in bank deposits, and seven in ten Poles don't invest at all, although "
-    "many would like to start. The only investment most people already have, PPK, puts much of its money in "
+    "many would like to start. Meanwhile prices have risen faster than deposit interest. The one investment many "
+    "people already have, PPK, puts much of its money in "
     "Polish stocks, which have been volatile. This tool builds a ready monthly plan for your own IKE or IKZE "
     "retirement account: a spread of investments whose risk the AI keeps at or below a PPK-style fund's, with "
     "everything shown in złoty, against a bank deposit, a PPK-style fund and a simple no-AI split."
 )
+st.warning("**Keep your PPK.** Your employer adds 1.5% of your salary and the state adds a 250 zł welcome payment "
+           "and 240 zł a year: money you give up if you opt out. This tool is for your savings *beyond* PPK. It "
+           "compares investment mixes, not accounts, so the PPK-style fund below is a yardstick, not a rival.",
+           icon="🛡️")
 
 # ---------------------------------------------------------------------- user choices
 c0, c1, c2, c3 = st.columns([0.9, 1.3, 1, 1])
@@ -180,6 +194,7 @@ sim_ai = simulate_savings(bt_ai["net"], monthly, start_amt)
 sim_ppk = simulate_savings(bt_ppk["net"], monthly, start_amt)
 bt_ew = portfolio.backtest(w_all.loc["Equal weight (1/N)"], R, cash, cost)  # the simple no-AI alternative
 sim_ew = simulate_savings(bt_ew["net"], monthly, start_amt)
+p_ew = metrics.performance(bt_ew)
 # What most Poles do instead: a bank deposit at the WIBOR rate (generous: deposits usually pay less), after tax
 sim_bank = simulate_savings(cash.reindex(bt_ai.index).fillna(0) * (1 - BELKA_TAX), monthly, start_amt)
 start_label, end_label = f"{bt_ai.index[0]:%B %Y}", f"{bt_ai.index[-1]:%B %Y}"
@@ -219,7 +234,7 @@ if p_ai["CAGR (%)"] >= p_ppk["CAGR (%)"]:
 else:
     verdict = (f"**The trade-off:** this calmer mix fell much less in bad times, but grew a little slower "
                f"({p_ai['CAGR (%)']:.1f}% vs {p_ppk['CAGR (%)']:.1f}% a year). For more growth, choose "
-               "**Same risk as PPK**.")
+               "**No more risk than PPK**.")
 st.info(verdict)
 
 st.divider()
@@ -264,19 +279,38 @@ st.markdown(
     f"previous high, against **{rec_ppk} months** for the PPK-style fund. Falls like these are normal; the investors "
     "who lose most are those who sell during them. Smaller setbacks make it easier to keep saving through a crisis."
 )
-if bank_diff > 0:
-    st.success(f"**Why start investing?** Most Polish savings sit in bank deposits. Over the same years, the same "
-               f"{zl(monthly)} a month would have ended **{zl(bank_diff)} higher** in the AI portfolio than in a deposit.")
+# In today's money: every payment re-expressed at the latest price level (Eurostat HICP for Poland)
+if hicp is not None and (monthly > 0 or start_amt > 0):
+    dates = sim_ai.index
+    paid_real = metrics.paid_in_today_money(dates, monthly, hicp) if monthly > 0 else 0.0
+    p_hist = hicp.reindex(dates.union(dates - pd.offsets.MonthEnd(1))).ffill()
+    price_rise = p_hist.loc[dates[-1]] / p_hist.loc[dates[0] - pd.offsets.MonthEnd(1)]
+    paid_real += start_amt * price_rise
+    real = {k: s["balance"].iloc[-1] - paid_real for k, s in
+            [("bank", sim_bank), ("ppk", sim_ppk), ("ew", sim_ew), ("ai", sim_ai)]}
+    sign = lambda x: f"+{zl(x)}" if x >= 0 else f"−{zl(abs(x))}"
+    msg = (f"**In today's money.** Prices in Poland rose **{price_rise - 1:.0%}** since {start_label}, so the "
+           f"{zl(paid)} you paid in is worth **{zl(paid_real)}** at today's prices. Against that, the bank deposit "
+           f"{'lost' if real['bank'] < 0 else 'gained'} **{zl(abs(real['bank']))}** of buying power, while the real "
+           f"gain was {sign(real['ppk'])} for the PPK-style fund, {sign(real['ew'])} for the simple equal split and "
+           f"**{sign(real['ai'])}** for the AI portfolio. Leaving the deposit is the biggest decision you make here.")
+    (st.error if real["bank"] < 0 else st.success)(msg, icon="🏷️")
+elif bank_diff > 0:
+    st.success(f"**Why start investing?** Over the same years, the same {zl(monthly)} a month would have ended "
+               f"**{zl(bank_diff)} higher** in the AI portfolio than in a deposit.")
 ew_end, ppk_end, ai_end = sim_ew["balance"].iloc[-1], sim_ppk["balance"].iloc[-1], sim_ai["balance"].iloc[-1]
 st.markdown(
-    f"**Where the advantage comes from.** A simple equal split across the four investments, with no AI, would have "
-    f"reached {zl(ew_end)} ({'+' if ew_end >= ppk_end else '−'}{zl(abs(ew_end - ppk_end))} vs the PPK-style fund): "
-    f"spreading your money beyond Polish stocks does much of the work. The AI added "
-    f"{'+' if ai_end >= ew_end else '−'}{zl(abs(ai_end - ew_end))} on top by steering the mix within its risk limit, "
-    "an extra that is promising but not yet statistically proven.")
+    f"**Where the advantage comes from.** Most of it needs no AI. Spreading money beyond Polish stocks is what cut "
+    f"the falls: a simple equal split across the four investments had a worst drop of "
+    f"−{abs(p_ew['Max DD (%)']):.0f}%, against −{abs(dd_ppk):.0f}% for the PPK-style fund, and reached "
+    f"{zl(ew_end)} ({'+' if ew_end >= ppk_end else '−'}{zl(abs(ew_end - ppk_end))} vs the PPK-style fund). "
+    f"The AI steered the mix within its risk limit and ended {'+' if ai_end >= ew_end else '−'}"
+    f"{zl(abs(ai_end - ew_end))} vs the equal split. That extra is promising but not statistically proven, "
+    "and it depends on the trading-brake setting.")
 st.caption("Bank deposit: earns the interbank rate (WIBOR 3M) minus the 19% tax on interest. Real deposits usually "
            "pay less than WIBOR, so this line flatters the bank. Simple equal split: 25% each in Polish stocks, "
-           "global stocks, Polish bonds and gold, rebalanced monthly.")
+           "global stocks, Polish bonds and gold, rebalanced monthly. Prices: Eurostat consumer price index (HICP) "
+           "for Poland. Values in the chart are in złoty of each month, not adjusted for prices.")
 
 st.divider()
 
@@ -344,7 +378,8 @@ h1, h2, h3 = st.columns(3)
 h1.markdown("**1. Open an IKE or IKZE account** at a brokerage (most Polish brokers offer them online). "
             "IKZE gives tax back every year; IKE makes gains tax-free. You can have both.")
 h2.markdown("**2. Set up a monthly transfer** of the amount you chose, and split it as in the suggested mix "
-            "above, using low-cost index funds (ETFs) for each type of investment.")
+            "above: low-cost index funds (ETFs) for stocks and gold, and a Polish government bond fund for the "
+            "bond part (no ETF tracks the exact bond index used here).")
 h3.markdown("**3. Come back once a month** to see the updated mix, and keep saving through bad months: "
             "selling in a fall is what turns a temporary loss into a real one.")
 st.write("")
@@ -362,13 +397,16 @@ with st.expander("ℹ️ How does it work? (30-second version)"):
 """)
 with st.expander("⚖️ Honest limits"):
     st.markdown("""
-- At the same risk as PPK, the AI mix beat the PPK-style fund with **borderline statistical significance**
-  (bootstrap test, p = 0.05). This setting was added after the original study, so treat it as promising,
-  not proven.
-- Much of the benefit comes from **spreading money beyond Polish stocks** (diversification). A simple equal
-  split across the four investments did nearly as well (growth per unit of risk 0.86 vs 0.94).
+- With risk capped at PPK's, the AI mix beat the PPK-style fund with **borderline statistical significance**
+  (one-sided bootstrap test, p = 0.05). This setting was added after the original study, so treat it as
+  promising, not proven. The AI's return forecasts themselves are weak.
+- Most of the benefit comes from **investing at all** and **spreading money beyond Polish stocks**
+  (diversification). A simple equal split did nearly as well (growth per unit of risk 0.86 vs 0.94), and the AI
+  beat it only with a moderate trading brake (τ between 0.02 and 0.05), not with none or a stronger one.
+- **Keep your PPK**: employer and state contributions are free money this tool does not replace.
 - The results use US-listed index funds as stand-ins; in an IKE/IKZE you would buy European (UCITS) equivalents,
-  whose returns differ slightly. The Polish bond series is a model-based index.
+  whose returns differ slightly. The Polish bond series is a model-based index that no ETF tracks; a Polish
+  government bond fund, or inflation-linked EDO savings bonds, is the practical substitute.
 - **Past results do not guarantee future results.** This is a university research prototype, **not investment advice**.
 """)
 

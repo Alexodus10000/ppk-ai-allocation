@@ -55,6 +55,28 @@ def _download_fred(refresh: bool) -> pd.DataFrame:
     return out
 
 
+def load_hicp(refresh: bool = False) -> pd.Series:
+    """Polish harmonised consumer price index (Eurostat, 2025 = 100), month-end dated.
+
+    Used only to express the savings illustration in today's money; it does not enter any model.
+    """
+    path = C.DATA_RAW / "hicp_pl.csv"
+    if path.exists() and not refresh:
+        return pd.read_csv(path, index_col=0, parse_dates=True).iloc[:, 0]
+    import json
+    import urllib.request
+
+    with urllib.request.urlopen(C.HICP_URL, timeout=60) as f:
+        js = json.load(f)
+    pos = {v: k for k, v in js["dimension"]["time"]["category"]["index"].items()}
+    s = pd.Series({pd.Period(pos[int(k)], "M").to_timestamp("M"): v for k, v in js["value"].items()},
+                  name="HICP_PL").sort_index()
+    s.index.name = "date"
+    C.DATA_RAW.mkdir(parents=True, exist_ok=True)
+    s.to_csv(path)
+    return s
+
+
 # --------------------------------------------------------------------------- build
 def build_monthly(refresh: bool = False) -> dict[str, pd.DataFrame]:
     """Return monthly PLN asset returns, cash returns and market-state variables.

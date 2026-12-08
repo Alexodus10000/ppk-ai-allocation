@@ -3,7 +3,7 @@
 Usage
 -----
     python run_all.py            # uses the cached raw data in data/raw (exact reproduction)
-    python run_all.py --refresh  # re-downloads Yahoo Finance and FRED data first
+    python run_all.py --refresh  # re-downloads Yahoo Finance, FRED and Eurostat data first
 
 Runtime: about 3 minutes on a laptop (8 cores).
 """
@@ -67,7 +67,7 @@ def main(refresh: bool = False) -> None:
         weights[name] = portfolio.optimised_weights(mu, excess)
     dates = weights[MAIN].index
     weights.update(portfolio.benchmark_weights(dates, R, cash))
-    # Risk-budget variant: same ex-ante risk as the PPK-style fund (post hoc, see manuscript 3.3)
+    # Risk-budget variant: ex-ante risk capped at the PPK-style fund's (post hoc, see manuscript 3.3)
     for m, name in [("ENS", RB_MAIN), ("HIST", "MV-Historical (PPK risk)")]:
         weights[name] = portfolio.risk_budget_weights(fc[m].unstack("asset")[C.ASSETS], excess)
     bts = {k: portfolio.backtest(w, R, cash) for k, w in weights.items()}
@@ -126,6 +126,34 @@ def main(refresh: bool = False) -> None:
                 "Max DD (%)": p["Max DD (%)"], "Avg equity (%)": 100 * w[C.EQUITY_ASSETS].sum(axis=1).mean()}
     report.save_table(pd.DataFrame(ra_rows).T, "table7_risk_aversion_sensitivity")
 
+    # Risk-budget variant: how often the PPK risk cap binds, and sensitivity to the turnover penalty
+    rb_rows = {}
+    for tau in C.RISK_BUDGET_TAU_GRID:
+        for m in ["ENS", "HIST"]:
+            w = portfolio.risk_budget_weights(fc[m].unstack("asset")[C.ASSETS], excess, tau=tau)
+            p = metrics.performance(portfolio.backtest(w, R, cash))
+            v = portfolio.ex_ante_vol(w, excess)
+            rb_rows[(f"tau = {tau:g}", f"{STRATEGY_NAMES[m]} (PPK risk)")] = {
+                "CAGR (%)": p["CAGR (%)"], "Vol (%)": p["Vol (%)"], "Sharpe": p["Sharpe"],
+                "Max DD (%)": p["Max DD (%)"],
+                "Ex-ante vol (%)": 100 * v["portfolio"].mean(), "PPK ex-ante vol (%)": 100 * v["benchmark"].mean(),
+                "Cap binds (% of months)": 100 * (v["portfolio"] >= 0.99 * v["benchmark"]).mean()}
+    report.save_table(pd.DataFrame(rb_rows).T, "table7b_risk_budget_tau")
+
+    # Saver illustration: 500 zł a month, nominal and in today's money (Eurostat HICP)
+    hicp = data.load_hicp(refresh)
+    dates_bt = bts[MAIN].index
+    paid = C.MONTHLY_SAVING * len(dates_bt)
+    paid_real = metrics.paid_in_today_money(dates_bt, C.MONTHLY_SAVING, hicp)
+    sav_series = {"Bank deposit (WIBOR 3M after 19% tax)": bts[MAIN]["cash"] * (1 - C.BELKA_TAX)}
+    for k in ["PPK 70/30", "Equal weight (1/N)", MAIN, RB_MAIN]:
+        sav_series[k] = bts[k]["net"]
+    sav = {k: {"Final value (zl)": metrics.savings_value(r, C.MONTHLY_SAVING), "Paid in (zl)": paid,
+               "Paid in, today's zl": paid_real} for k, r in sav_series.items()}
+    sav = pd.DataFrame(sav).T
+    sav["Real gain, today's zl"] = sav["Final value (zl)"] - sav["Paid in, today's zl"]
+    report.save_table(sav, "table11_savings_real", ".0f")
+
     # Regimes: profile and regime-conditional performance
     names = ["Calm", "Rising rates", "Stress"] if C.N_REGIMES == 3 else [f"Regime {k}" for k in range(C.N_REGIMES)]
     reg_lab = regimes.values.argmax(axis=1)
@@ -164,6 +192,7 @@ def main(refresh: bool = False) -> None:
     regimes.set_axis(names, axis=1).to_csv(app / "regimes.csv")
     state.to_csv(app / "state.csv")
     pd.concat({k: w for k, w in weights.items()}, names=["strategy", "date"]).to_csv(app / "weights.csv")
+    hicp.to_csv(app / "hicp.csv")
 
     print(f"Done in {time.time() - t0:.0f}s. Main results:")
     print(perf[["CAGR (%)", "Vol (%)", "Sharpe", "Max DD (%)", "Turnover (ann.)"]].round(2).to_string())

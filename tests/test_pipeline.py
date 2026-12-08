@@ -110,3 +110,15 @@ def test_risk_budget_never_riskier_than_ppk():
         assert w @ sig @ w <= frac ** 2 * wb @ sig @ wb * (1 + 1e-6)
         assert w.min() >= -1e-9 and w.sum() <= 1 + 1e-9
         assert w[[0, 1]].sum() <= C.MAX_EQUITY_WEIGHT + 1e-9 and w.max() <= C.MAX_ASSET_WEIGHT + 1e-9
+
+
+def test_savings_in_today_money():
+    """Zero returns and flat prices give back exactly what was paid; doubling prices halves early payments' real cost."""
+    from ppk import metrics
+    dates = pd.date_range("2020-01-31", periods=4, freq="ME")
+    assert metrics.savings_value(pd.Series(0.0, index=dates), 100.0) == pytest.approx(400.0)
+    flat = pd.Series(100.0, index=pd.date_range("2019-12-31", periods=5, freq="ME"))
+    assert metrics.paid_in_today_money(dates, 100.0, flat) == pytest.approx(400.0)
+    rising = flat.copy()
+    rising.iloc[-1] = 200.0   # prices double in the last month
+    assert metrics.paid_in_today_money(dates, 100.0, rising) == pytest.approx(800.0)

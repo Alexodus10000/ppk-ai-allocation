@@ -154,3 +154,21 @@ def deflated_sharpe_table(bts: dict[str, pd.DataFrame], trials: list[str]) -> pd
             "DSR": probabilistic_sharpe(x, sr0),
         }
     return pd.DataFrame(rows).T
+
+
+def savings_value(monthly_returns: pd.Series, monthly: float) -> float:
+    """Final value of paying ``monthly`` in at the start of every month and earning that month's return."""
+    bal = 0.0
+    for r in monthly_returns.values:
+        bal = (bal + monthly) * (1.0 + r)
+    return bal
+
+
+def paid_in_today_money(dates: pd.DatetimeIndex, monthly: float, prices: pd.Series) -> float:
+    """Sum of the monthly payments re-expressed in the price level of the last month.
+
+    A payment at the start of month ``t`` is valued at the price level of month ``t-1``.
+    """
+    p = prices.reindex(dates.union(dates - pd.offsets.MonthEnd(1))).ffill()
+    start_prices = p.reindex(dates - pd.offsets.MonthEnd(1)).values
+    return float(np.sum(monthly * p.loc[dates[-1]] / start_prices))

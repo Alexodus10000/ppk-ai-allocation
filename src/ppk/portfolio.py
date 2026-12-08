@@ -112,6 +112,17 @@ def risk_budget_weights(mu: pd.DataFrame, excess: pd.DataFrame, bench: str = C.R
     return pd.DataFrame.from_dict(out, orient="index", columns=A)
 
 
+def ex_ante_vol(w: pd.DataFrame, excess: pd.DataFrame, bench: str = C.RISK_BUDGET_BENCHMARK) -> pd.DataFrame:
+    """Annualised ex-ante volatility of ``w`` and of the static benchmark at each decision date."""
+    wb = np.array([STATIC[bench][a] for a in A])
+    rows = {}
+    for t in w.index:
+        sig = covariance(excess, t)
+        x = w.loc[t, A].values
+        rows[t] = {"portfolio": np.sqrt(12 * x @ sig @ x), "benchmark": np.sqrt(12 * wb @ sig @ wb)}
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
 # --------------------------------------------------------------------------- benchmarks
 STATIC = {
     # Stylised long-dated PPK fund: equity share within the statutory 60-80% band,
