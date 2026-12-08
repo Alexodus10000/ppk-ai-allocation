@@ -1,6 +1,6 @@
 ---
 title: "Can Machine Learning Beat a PPK Fund? Regime-Aware AI Asset Allocation for Polish Retirement Savers"
-author: "[Author name] - AI for Finance, Final Capstone (Type A: Free Application)"
+author: "Alex Barczak - AI for Finance, Final Capstone (Type A: Free Application)"
 date: "December 2026"
 ---
 
