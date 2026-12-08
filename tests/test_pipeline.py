@@ -69,3 +69,30 @@ def test_optimiser_respects_constraints():
     assert (w >= -1e-9).all() and w.sum() <= 1 + 1e-9
     assert w[:2].sum() <= C.MAX_EQUITY_WEIGHT + 1e-6
     assert w[3] <= C.MAX_GOLD_WEIGHT + 1e-6
+
+
+def test_diebold_mariano_direction():
+    """A model with clearly smaller errors gets a large positive DM statistic and a small p-value;
+    identical losses give no evidence either way."""
+    from ppk.metrics import diebold_mariano
+
+    rng = np.random.default_rng(0)
+    y = rng.normal(size=300)
+    good = (y - (y + rng.normal(scale=0.3, size=300))) ** 2
+    bad = (y - rng.normal(size=300)) ** 2
+    res = diebold_mariano(bad, good)
+    assert res["DM stat"] > 3 and res["p-value (one-sided)"] < 0.01
+    assert np.isnan(diebold_mariano(bad, bad)["DM stat"])   # zero loss difference: no test
+
+
+def test_deflated_sharpe_below_probabilistic():
+    """Deflating for many trials can only lower the probability that the Sharpe ratio is real."""
+    from ppk.metrics import expected_max_sharpe, probabilistic_sharpe
+
+    rng = np.random.default_rng(1)
+    x = rng.normal(0.01, 0.03, size=130)
+    trials = rng.normal(0.15, 0.05, size=11)
+    sr0 = expected_max_sharpe(trials)
+    assert sr0 > 0
+    assert probabilistic_sharpe(x, sr0) < probabilistic_sharpe(x, 0.0)
+    assert expected_max_sharpe(trials[:1]) == 0.0

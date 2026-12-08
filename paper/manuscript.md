@@ -8,23 +8,23 @@ date: "December 2026"
 
 ## Abstract
 
-PPK (*Pracownicze Plany Kapitałowe*), the default Polish retirement plan, invests savers' money in static, home-biased funds they cannot steer. This paper asks whether machine learning can give individual investors a better risk-adjusted portfolio, in PLN and net of costs, for the retirement money they control in IKE/IKZE accounts. I build a monthly long-only allocation across Polish equities, global equities, Polish government bonds, gold and cash. A Gaussian-mixture model identifies market regimes. Ridge regression, a random forest, gradient boosting and a neural network forecast next-month excess returns from 21 market and asset features. The forecasts drive a cost-aware mean-variance optimiser with retail diversification limits. All models are estimated walk-forward with purged time-series cross-validation on free data (Yahoo Finance, FRED, 2010–2026); the out-of-sample period runs January 2016 to October 2026. The pre-specified AI-Ensemble earns a net Sharpe ratio of 0.66 against 0.60 for a PPK-style 70/30 fund, and cuts the maximum drawdown from −24.7% to −17.4% and volatility from 10.3% to 6.4%. It gives up 1.7 pp of annual return. A neural-network variant reaches a Sharpe ratio of 0.80. No Sharpe difference is statistically significant (bootstrap p ≥ 0.14). The same optimiser fed with historical means (0.73) and a naive 1/N portfolio (0.86) do as well or better. Monthly return forecasts are only marginally better than the historical mean (pooled out-of-sample R² of 0.33%), and they fail for bonds. The economic value for an individual investor comes mainly from diversifying away from the PPK home bias, not from AI market timing.
+PPK (*Pracownicze Plany Kapitałowe*), the default Polish retirement plan, invests savers' money in static, home-biased funds they cannot steer. This paper asks whether machine learning can give individual investors a better risk-adjusted portfolio, in PLN and net of costs, for the retirement money they control in IKE/IKZE accounts. I build a monthly long-only allocation across Polish equities, global equities, Polish government bonds, gold and cash. A Gaussian-mixture model identifies market regimes. Ridge regression, a random forest, gradient boosting and a neural network forecast next-month excess returns from 21 market and asset features. The forecasts drive a cost-aware mean-variance optimiser with retail diversification limits. All models are estimated walk-forward with purged time-series cross-validation on free data (Yahoo Finance, FRED, 2010–2026); the out-of-sample period runs January 2016 to October 2026. The pre-specified AI-Ensemble earns a net Sharpe ratio of 0.66 against 0.60 for a PPK-style 70/30 fund, and cuts the maximum drawdown from −24.7% to −17.4% and volatility from 10.3% to 6.4%. It gives up 1.7 pp of annual return. A neural-network variant reaches a Sharpe ratio of 0.80. No Sharpe difference is statistically significant (bootstrap p ≥ 0.14). The optimiser fed historical means (0.73) and naive 1/N (0.86) do as well or better. Monthly return forecasts are not significantly better than the historical mean (pooled out-of-sample R² of 0.33%; Diebold–Mariano p ≥ 0.33) and fail for bonds. The economic value for an individual investor comes mainly from diversifying away from the PPK home bias, not from AI market timing.
 
 ---
 
 ## 1. Introduction and Business Problem
 
-Since 2019, PPK has auto-enrolled Polish employees into target-date funds. Funds far from their target date must keep 60–80% in equities and must favour Polish stocks, and participants cannot choose what their fund buys. The retirement money a Polish individual does control sits in the voluntary, tax-advantaged IKE and IKZE accounts, where a brokerage account can hold listed ETFs. **The client of this project is that individual investor.** Their practical question is whether their own retirement portfolio should copy the PPK default, or whether a data-driven allocation can do better. Two features make the problem distinctive. First, Polish equities are volatile: 19.4% annualised in PLN over 2010–2026 (Table 1), against 11.8% for global equities. Second, the złoty tends to depreciate in global risk-off episodes, so the currency adds to losses in a crisis. Savers then face deep drawdowns, as in 2020 and in 2022, when inflation and the war in Ukraine hit Polish equities and bonds together. Deep drawdowns are what push retail investors to stop contributing or to opt out.
+Since 2019, PPK has auto-enrolled Polish employees into target-date funds. Funds far from their target date must keep 60–80% in equities and favour Polish stocks; participants cannot choose what their fund buys. The retirement money a Polish individual does control sits in the voluntary, tax-advantaged IKE and IKZE accounts, where a brokerage account can hold listed ETFs. **The client of this project is that individual investor.** Should their portfolio copy the PPK default, or can a data-driven allocation do better? Two features make the problem distinctive. First, Polish equities are volatile: 19.4% annualised in PLN over 2010–2026 (Table 1), against 11.8% for global equities. Second, the złoty weakens in global sell-offs, adding to crisis losses. Savers then face deep drawdowns, as in 2020 and 2022, when inflation and the war in Ukraine hit Polish equities and bonds together, and such drawdowns push retail investors to stop contributing.
 
 **Financial objective.** Construct a monthly-rebalanced, long-only portfolio in PLN for an individual long-horizon investor that **maximises the net-of-cost Sharpe ratio and reduces the maximum drawdown relative to a PPK-style 70/30 fund**, the default the investor would otherwise copy. It must respect prudent retail diversification limits: equities ≤ 80% (the PPK ceiling, so the comparison is like-for-like), any single asset ≤ 60%, gold ≤ 20%. Success is defined *ex ante* with five criteria:
 
 1. A higher net Sharpe ratio than the PPK-style benchmark.
 2. A smaller maximum drawdown and 5% CVaR than that benchmark.
-3. Incremental value over the *same* optimiser fed with naive historical-mean forecasts. This isolates the contribution of AI.
+3. Incremental value over the *same* optimiser fed with naive historical-mean forecasts, isolating the contribution of AI.
 4. Robustness across sub-periods, market regimes, trading costs and risk aversion.
 5. Statistical significance under a bootstrap test.
 
-**Why machine learning, and why not only simpler methods?** Expected returns are plausibly non-linear and state-dependent. Momentum behaves differently in high- and low-volatility markets, and the złoty's link to equities changes in stress. Tree ensembles and neural networks can capture such interactions without the analyst specifying them, and Gu, Kelly and Xiu (2020) show that they extract real predictive signal in equities. An unsupervised regime model adds a compact, interpretable description of the market state (Ang and Bekaert, 2002). Against this, financial returns have a very low signal-to-noise ratio (Israel, Kelly and Moskowitz, 2020), and naive diversification is famously hard to beat out of sample (DeMiguel, Garlappi and Uppal, 2009). The design therefore benchmarks every AI model against classical alternatives: ridge regression, historical means, 1/N, risk parity and a trend rule. That way the incremental value of AI is measured rather than assumed.
+**Why machine learning, and why not only simpler methods?** Expected returns are plausibly non-linear and state-dependent. Momentum behaves differently in high- and low-volatility markets, and the złoty's link to equities changes in stress. Tree ensembles and neural networks capture such interactions without the analyst specifying them, and extract real signal in equities (Gu, Kelly and Xiu, 2020). An unsupervised regime model adds a compact, interpretable description of the market state (Ang and Bekaert, 2002). Against this, financial returns have a very low signal-to-noise ratio (Israel, Kelly and Moskowitz, 2020), and naive diversification is famously hard to beat out of sample (DeMiguel, Garlappi and Uppal, 2009). Every AI model is therefore benchmarked against classical alternatives (ridge, historical means, 1/N, risk parity, a trend rule), so the value of AI is measured rather than assumed.
 
 ## 2. Data and Methodology
 
@@ -52,14 +52,14 @@ ETF prices are dividend-adjusted closes. The bond return for month *t* is carry 
 | Gold (PLN) | 9.21 | 17.32 | −13.99 | 15.61 | 0.20 |
 | Cash (WIBOR 3M) | 3.28 | 0.58 | 0.02 | 0.63 | 0.34 |
 
-Table 1 already contains the paper's central economic fact: over this period, Polish equities earned less than global equities at 1.6 times their volatility.
+Table 1 holds the central economic fact: Polish equities earned less than global equities at 1.6 times their volatility.
 
 ### 2.2 Data challenges: missing values, look-ahead bias and leakage
 
-- **Missing data and alignment.** Daily prices are restricted to business days. Holiday gaps are forward-filled for at most five days, and everything is sampled at month-end. The pipeline validates the panel and stops on any missing or implausible (>50%) monthly return instead of imputing silently.
+- **Missing data and alignment.** Daily prices are restricted to business days. Holiday gaps are forward-filled for at most five days, and everything is sampled at month-end. The pipeline stops on any missing or implausible (>50%) monthly return instead of imputing silently.
 - **Timing convention.** A feature dated *t* uses only information available at the close of month *t*. The target is the excess return of month *t*+1, and weights chosen at *t* earn month *t*+1 returns. Cash earns the WIBOR known at the start of the month.
-- **Averaged yields.** OECD yields are monthly averages. Averaging creates spurious first-order autocorrelation in yield changes (Working, 1960), which would make bond returns look predictable. To prevent this artificial predictability, every yield-based feature and the bond's own return history are **lagged one extra month**.
-- **Non-stationarity.** Features are returns, changes, spreads, volatilities and drawdowns rather than price levels. The two level variables (VIX and the 10-year yield) are standardised inside each training window. The models are re-estimated every year on an expanding window, so they adapt to structural change.
+- **Averaged yields.** OECD yields are monthly averages. Averaging creates spurious first-order autocorrelation in yield changes (Working, 1960), which would make bond returns look predictable. Every yield-based feature and the bond's own return history are **lagged one extra month**.
+- **Non-stationarity.** Features are returns, changes, spreads, volatilities and drawdowns rather than price levels. The two level variables (VIX and the 10-year yield) are standardised inside each training window. Annual re-estimation on an expanding window lets the models adapt to structural change.
 - **Leakage tests.** Automated tests (`tests/test_pipeline.py`) check that:
   - features dated *t* are identical when all data after *t* is deleted;
   - the target equals the next month's excess return;
@@ -81,7 +81,7 @@ Each (month, asset) observation has 21 inputs, giving a panel of 739 observation
 - **Three regime probabilities.**
 - **Asset-identity dummies.**
 
-Pooling the four assets into one panel quadruples the training data and lets the models learn both common and asset-specific effects.
+Pooling the four assets quadruples the training data and lets models learn common and asset-specific effects.
 
 ### 2.4 Models
 
@@ -105,7 +105,7 @@ The study is a strict walk-forward exercise. At each re-estimation date *T* (eve
 - GBM: depth ∈ {1, 2} × trees ∈ {100, 300}
 - MLP: architecture ∈ {(8), (32, 16)} × L2 ∈ {0.1, 1}
 
-Cross-validation consistently selects the most regularised settings: α = 1000, stumps, and the strongest L2 (Annex). That choice is itself informative, because it says the exploitable signal is weak. Seeds are fixed throughout.
+Cross-validation consistently selects the most regularised settings: α = 1000, stumps, and the strongest L2 (Annex), itself a sign that the exploitable signal is weak. Seeds are fixed throughout.
 
 ### 2.6 Portfolio construction
 
@@ -127,7 +127,7 @@ The benchmarks are:
 - **Cash**
 - **MV-Historical:** the identical optimiser fed with historical means.
 
-Financial metrics are CAGR, volatility, Sharpe and Sortino ratios (excess over WIBOR), maximum drawdown, Calmar ratio, monthly 5% CVaR, turnover and cost drag. Sharpe differences are tested with a paired, centred stationary bootstrap (Politis and Romano, 1994; 5,000 resamples, mean block length 6 months). Forecast accuracy is measured with the out-of-sample R² against the historical mean (Campbell and Thompson, 2008).
+Financial metrics are CAGR, volatility, Sharpe and Sortino ratios (excess over WIBOR), maximum drawdown, Calmar ratio, monthly 5% CVaR, turnover and cost drag. Sharpe differences are tested with a paired, centred stationary bootstrap (Politis and Romano, 1994; 5,000 resamples, mean block length 6 months). Forecast accuracy is measured with the out-of-sample R² against the historical mean (Campbell and Thompson, 2008) and tested with Diebold–Mariano statistics (Newey–West variance, Harvey–Leybourne–Newbold correction). Deflated Sharpe ratios (Bailey and López de Prado, 2014) correct for the eleven strategies tried.
 
 ## 3. Empirical Results
 
@@ -143,7 +143,14 @@ Financial metrics are CAGR, volatility, Sharpe and Sortino ratios (excess over W
 | MLP | −1.27 | −0.73 | −1.95 | −9.56 | 0.18 |
 | ENS | 0.33 | 1.59 | −0.89 | −4.73 | 0.08 |
 
-Predictability is small and uneven. Pooled R² values of 0.0–0.4% are similar in magnitude to the monthly values in Gu, Kelly and Xiu (2020) and are economically meaningful only if they are exploited with discipline. The tree models do find signal in **Polish equities** (R² of 1.6–2.3%, hit rate 58–62%), consistent with a less efficient emerging market. In contrast, every model loses to the historical mean on **Polish bonds**. The 2022 inflation shock is a structural break that no model trained on 2010–2021 data, a period of falling yields, could anticipate. Directional hit rates of about 55% are only slightly above the 54% of the naive forecast. Return direction is barely forecastable while risk is, so a weak forecast adds value mainly through sizing and risk control.
+Predictability is small and uneven. Pooled R² values of 0.0–0.4% are similar in magnitude to the monthly values in Gu, Kelly and Xiu (2020) and are economically meaningful only if they are exploited with discipline. The tree models do find signal in **Polish equities** (R² of 1.6–2.3%, hit rate 58–62%), consistent with a less efficient emerging market. In contrast, every model loses to the historical mean on **Polish bonds**. The 2022 inflation shock is a structural break that no model trained on 2010–2021 data, a period of falling yields, could anticipate. *Table 2c - Diebold–Mariano tests vs historical mean, pooled (`table2c_diebold_mariano.md`)*
+
+| | RIDGE | RF | GBM | MLP | ENS |
+|:--|--:|--:|--:|--:|--:|
+| DM statistic | 0.45 | 0.14 | 0.03 | −0.58 | 0.23 |
+| p-value | 0.33 | 0.44 | 0.49 | 0.72 | 0.41 |
+
+No model is significantly more accurate than the historical mean; for bonds the random forest is nearly significantly worse (DM = −1.97). Directional hit rates of about 55% are only slightly above the 54% of the naive forecast. Return direction is barely forecastable while risk is, so a weak forecast adds value mainly through sizing and risk control.
 
 ### 3.2 Portfolio performance
 
@@ -186,7 +193,16 @@ Criterion 3 is **not** met. The identical optimiser with naive historical means 
 | AI-MLP vs PPK 70/30 | +0.21 | [−0.11, 0.51] | 0.14 |
 | MV-Historical vs PPK 70/30 | +0.14 | [−0.29, 0.55] | 0.31 |
 
-With 130 months, no Sharpe difference is significant at conventional levels, so criterion 5 fails. With about ten years of data, a Sharpe gap of 0.2 cannot be distinguished from luck. In contrast, the **drawdown and volatility reductions are large and consistent across sub-periods** (below), so the risk improvement is the more robust result.
+With 130 months, no Sharpe difference is significant, so criterion 5 fails: a Sharpe gap of 0.2 cannot be distinguished from luck.
+
+*Table 4b - Deflated Sharpe ratios, 11 strategies tried (`table4b_deflated_sharpe.md`)*
+
+| | AI-Ensemble | AI-MLP | MV-Historical | 1/N | PPK 70/30 |
+|:--|--:|--:|--:|--:|--:|
+| Sharpe | 0.66 | 0.80 | 0.73 | 0.86 | 0.60 |
+| DSR | 0.94 | 0.98 | 0.97 | 0.99 | 0.91 |
+
+The deflated Sharpe ratio is the probability that the true Sharpe ratio exceeds what the best of eleven skill-less strategies would reach by luck (annualised 0.18 here). The AI-Ensemble falls just short of 95%; the MLP passes, but so do 1/N and MV-Historical, and the PPK fund scores 0.91. Positive Sharpe ratios therefore reflect the decade's risk premia, not AI skill. The **drawdown and volatility reductions**, by contrast, **are large and consistent across sub-periods**: the more robust result.
 
 ### 3.4 Robustness
 
@@ -201,11 +217,11 @@ With 130 months, no Sharpe difference is significant at conventional levels, so 
 
 Its drawdown is smaller in every period, and the reduction is largest in the two crises: −5.3% vs −15.0% in COVID, and −13.4% vs −20.6% in 2022.
 
-**Transaction costs (Table 6, Figure 6).** The AI strategies trade about three times as much as the static mixes (0.8–1.4 vs about 0.3 per year). At 100 bp the AI-Ensemble's Sharpe ratio falls to 0.56, slightly below the PPK fund's 0.58. The ranking against simple rules is therefore cost-sensitive. The advantage over PPK holds only for costs below roughly 80 bp.
+**Transaction costs (Table 6, Figure 6).** The AI strategies trade about three times as much as the static mixes (0.8–1.4 vs about 0.3 per year). At 100 bp the AI-Ensemble's Sharpe ratio falls to 0.56, slightly below the PPK fund's 0.58. The advantage over PPK holds only below roughly 80 bp.
 
 ![Figure 6 - Cost sensitivity](../results/figures/fig6_cost_sensitivity.png)
 
-**Risk aversion and turnover penalty (Table 7).** With γ = 2, a more aggressive saver, the AI-Ensemble reaches a Sharpe ratio of 0.78 with a −14.8% drawdown and beats MV-Historical (0.73). With γ = 10 it falls to 0.50. Without a turnover penalty (τ = 0) its Sharpe ratio drops to 0.49 while MV-Historical's rises to 0.80. Noisy ML forecasts need the turnover penalty; stable historical means do not. This sensitivity to γ is an honest warning: AI's relative performance depends on implementation choices.
+**Risk aversion and turnover penalty (Table 7).** With γ = 2, a more aggressive saver, the AI-Ensemble reaches a Sharpe ratio of 0.78 with a −14.8% drawdown and beats MV-Historical (0.73). With γ = 10 it falls to 0.50. Without a turnover penalty (τ = 0) its Sharpe ratio drops to 0.49 while MV-Historical's rises to 0.80. Noisy ML forecasts need the turnover penalty; stable historical means do not. AI's relative performance thus depends on implementation choices.
 
 ### 3.5 Regimes and interpretability
 
@@ -240,7 +256,7 @@ An AI-driven allocation in PLN improves on a PPK-style fund in **risk terms**: v
 
 **Implementation risks.**
 
-- **Overfitting and model selection.** The best performer (MLP) was not the pre-specified one. Picking it now would overstate the expected performance: with five forecasters and seven benchmarks tried, the best Sharpe ratio is biased upwards (Bailey and López de Prado, 2014). Cross-validation already pushed every model towards maximal regularisation.
+- **Overfitting and model selection.** The best performer (MLP) was not the pre-specified one. Picking it now would overstate expected performance (Table 4b). Cross-validation already pushed every model towards maximal regularisation.
 - **Data limitations.**
   - The bond index is synthetic and built from averaged yields, so it understates bond volatility. That may explain the optimiser's large bond weights.
   - EPOL is a US-listed proxy for Polish equities.
@@ -257,15 +273,18 @@ Future work: forecasting volatility rather than returns (Moreira and Muir, 2017)
 - Bailey, D. H., & López de Prado, M. (2014). The deflated Sharpe ratio: correcting for selection bias, backtest overfitting and non-normality. *Journal of Portfolio Management*, 40(5).
 - Campbell, J. Y., & Thompson, S. B. (2008). Predicting excess stock returns out of sample. *Review of Financial Studies*, 21(4).
 - DeMiguel, V., Garlappi, L., & Uppal, R. (2009). Optimal versus naive diversification. *Review of Financial Studies*, 22(5).
+- Diebold, F. X., & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics*, 13(3).
 - ESMA (2024). Public statement on the use of artificial intelligence in the provision of retail investment services, 30 May 2024.
 - Gu, S., Kelly, B., & Xiu, D. (2020). Empirical asset pricing via machine learning. *Review of Financial Studies*, 33(5).
 - Hamilton, J. D. (1989). A new approach to the economic analysis of nonstationary time series and the business cycle. *Econometrica*, 57(2).
+- Harvey, D., Leybourne, S., & Newbold, P. (1997). Testing the equality of prediction mean squared errors. *International Journal of Forecasting*, 13(2).
 - Israel, R., Kelly, B., & Moskowitz, T. (2020). Can machines "learn" finance? *Journal of Investment Management*, 18(2).
 - Kritzman, M., Page, S., & Turkington, D. (2012). Regime shifts: implications for dynamic strategies. *Financial Analysts Journal*, 68(3).
 - Ledoit, O., & Wolf, M. (2004). A well-conditioned estimator for large-dimensional covariance matrices. *Journal of Multivariate Analysis*, 88(2).
 - López de Prado, M. (2018). *Advances in Financial Machine Learning*. Wiley.
 - Moreira, A., & Muir, T. (2017). Volatility-managed portfolios. *Journal of Finance*, 72(4).
 - Moskowitz, T., Ooi, Y. H., & Pedersen, L. H. (2012). Time series momentum. *Journal of Financial Economics*, 104(2).
+- Newey, W., & West, K. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica*, 55(3).
 - Politis, D., & Romano, J. (1994). The stationary bootstrap. *Journal of the American Statistical Association*, 89(428).
 - Rapach, D., & Zhou, G. (2020). Time-series and cross-sectional stock return forecasting: new machine learning methods. In *Machine Learning for Asset Management*.
 - Working, H. (1960). Note on the correlation of first differences of averages in a random chain. *Econometrica*, 28(4).

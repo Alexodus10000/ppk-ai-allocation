@@ -270,3 +270,27 @@ def permutation_importance_oos(fits: list, n_repeats: int = 5, seed: int = C.SEE
             delta[g] += inc / n_repeats
     imp = pd.Series(delta) / base_sse * 100
     return imp.sort_values(ascending=False).rename("MSE increase (%)").to_frame()
+
+
+def diebold_mariano_table(forecasts: pd.DataFrame, targets: pd.Series) -> pd.DataFrame:
+    """Diebold-Mariano tests of each model against the historical mean.
+
+    Pooled: the squared errors of the four assets are summed by month, giving one loss series
+    per model; per asset: the asset's own monthly squared errors.
+    """
+    from .metrics import diebold_mariano
+
+    df = forecasts.join(targets.rename("y")).dropna(subset=["y"])
+    out = {}
+    for m in [x for x in ALL_FORECASTS if x != "HIST"]:
+        row = {}
+        se = (df[[m, "HIST"]].rsub(df["y"], axis=0)) ** 2
+        pooled = se.groupby(level="date").sum()
+        res = diebold_mariano(pooled["HIST"].values, pooled[m].values)
+        row["DM (all assets)"] = res["DM stat"]
+        row["p-value (all)"] = res["p-value (one-sided)"]
+        for a in C.ASSETS:
+            g = se.xs(a, level="asset")
+            row[f"DM {C.ASSET_LABELS[a]}"] = diebold_mariano(g["HIST"].values, g[m].values)["DM stat"]
+        out[m] = row
+    return pd.DataFrame(out).T

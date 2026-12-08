@@ -56,6 +56,7 @@ def main(refresh: bool = False) -> None:
                       .loc[models.ALL_FORECASTS], "table2_oos_r2")
     report.save_table(fm[fm["Scope"] == "All assets"].set_index("Model").drop(columns="Scope"),
                       "table2b_forecast_accuracy_pooled")
+    report.save_table(models.diebold_mariano_table(fc, wf["targets"]), "table2c_diebold_mariano")
     report.save_table(wf["params"].set_index(["refit", "model"]).fillna(""), "annex_hyperparameters")
 
     print("[3/6] Portfolios and benchmarks")
@@ -79,6 +80,8 @@ def main(refresh: bool = False) -> None:
                  ("AI-MLP", "PPK 70/30"), ("AI-MLP", "MV-Historical"), ("MV-Historical", "PPK 70/30")]:
         tests[f"{a} vs {b}"] = metrics.sharpe_diff_test(bts[a], bts[b])
     report.save_table(pd.DataFrame(tests).T, "table4_sharpe_tests", ".3f")
+    trials = [k for k in order if k != "Cash (WIBOR)"]   # every strategy tried counts as a trial
+    report.save_table(metrics.deflated_sharpe_table(bts, trials), "table4b_deflated_sharpe", ".3f")
 
     key = [MAIN, "AI-MLP", "MV-Historical", "PPK 70/30", "60/40", "Equal weight (1/N)"]
     rows = []

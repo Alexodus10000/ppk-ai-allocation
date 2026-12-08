@@ -20,7 +20,8 @@ all in PLN, built for a long-horizon individual investor saving in IKE / IKZE ac
    (equity ≤ 80%, the PPK ceiling, so the comparison is like-for-like; any asset ≤ 60%; gold ≤ 20%).
 4. **Evaluation** (Lecture 5): walk-forward backtest from January 2016 to October 2026, net of transaction costs, against
    a PPK-style 70/30 fund, 60/40, 1/N, risk parity, a trend filter, cash, and the same optimiser fed with
-   historical means. The evaluation includes bootstrap Sharpe tests and robustness checks across
+   historical means. The evaluation includes bootstrap Sharpe tests, Diebold–Mariano forecast tests, deflated
+   Sharpe ratios and robustness checks across
    sub-periods, regimes, costs and risk aversion.
 
 Validation is walk-forward with purged, date-based time-series cross-validation; no model sees future data
@@ -46,7 +47,7 @@ cd ppk-ai-allocation
 python -m venv .venv && source .venv/bin/activate     # or: conda create -n ppk python=3.13
 pip install -r requirements.txt
 python run_all.py          # ~2 minutes; writes results/tables, results/figures, results/app
-python -m pytest -q        # leakage / timing tests
+python -m pytest -q        # leakage, timing and statistics tests
 streamlit run app/streamlit_app.py                    # interactive dashboard
 ```
 
@@ -64,7 +65,7 @@ revisions may change the numbers slightly.
 | `src/ppk/features.py` | Feature engineering with explicit look-ahead safeguards |
 | `src/ppk/models.py` | Regime model, forecasting models, purged time-series CV, walk-forward loop, importance |
 | `src/ppk/portfolio.py` | Optimiser, benchmark rules, cost-aware backtest |
-| `src/ppk/metrics.py` | Sharpe, Sortino, drawdowns, CVaR, turnover, stationary-bootstrap Sharpe test |
+| `src/ppk/metrics.py` | Sharpe, Sortino, drawdowns, CVaR, turnover, bootstrap Sharpe test, Diebold–Mariano, deflated Sharpe |
 | `src/ppk/report.py` | Figures and tables |
 | `app/streamlit_app.py` | Consumer dashboard: risk profiles, savings simulator, next-month mix; expert re-optimisation |
 | `tests/test_pipeline.py` | Tests that features do not use future data and that backtest timing is correct |
@@ -76,8 +77,10 @@ revisions may change the numbers slightly.
 |---|---|
 | Table 1 Data summary | `results/tables/table1_data_summary.md` |
 | Table 2 Forecast accuracy | `results/tables/table2_oos_r2.md`, `table2b_forecast_accuracy_pooled.md` |
+| Table 2c Diebold–Mariano tests | `results/tables/table2c_diebold_mariano.md` |
 | Table 3 Portfolio performance | `results/tables/table3_performance_net.md` (gross: `table3b`) |
 | Table 4 Sharpe tests | `results/tables/table4_sharpe_tests.md` |
+| Table 4b Deflated Sharpe ratios | `results/tables/table4b_deflated_sharpe.md` |
 | Table 5 Sub-periods | `results/tables/table5_subperiod_sharpe.md`, `table5b_subperiod_maxdd.md` |
 | Table 6 Costs, Table 7 risk aversion | `table6_cost_sensitivity.md`, `table7_risk_aversion_sensitivity.md` |
 | Tables 8–9 Regimes | `table8_regime_profile.md`, `table9_regime_conditional_excess_return.md` |
