@@ -1,6 +1,8 @@
 # PPK AI Allocator
 
-**Regime-aware machine-learning asset allocation for Polish retirement savers: can AI beat a PPK-style fund in złoty?**
+**Regime-aware machine-learning asset allocation for Polish individual investors: can AI beat a PPK-style fund in złoty?**
+
+In PPK, savers cannot choose what their fund buys. In their own IKE / IKZE retirement accounts they can. This project builds an AI allocation for that money and compares it with the static, home-biased PPK default.
 
 Capstone project for *AI for Finance* (Prof. Josep Gisbert), Type A (free application).
 The manuscript is in [`paper/manuscript.md`](paper/manuscript.md).
@@ -8,18 +10,33 @@ The manuscript is in [`paper/manuscript.md`](paper/manuscript.md).
 ## What it does
 
 A monthly, long-only portfolio of Polish equities, global equities, Polish government bonds, gold and cash,
-all in PLN, built for a long-horizon Polish saver (PPK / IKE / IKZE retirement accounts):
+all in PLN, built for a long-horizon individual investor saving in IKE / IKZE accounts:
 
-1. **Unsupervised learning**: a Gaussian-mixture model labels market regimes (calm / rising rates / stress)
+1. **Unsupervised learning** (Lecture 4): a Gaussian-mixture model labels market regimes (calm / rising rates / stress)
    from VIX, Polish equity volatility, USD/PLN, Polish yield changes and the yield curve.
-2. **Supervised learning**: ridge regression, random forest, gradient boosting and a neural network (MLP),
+2. **Supervised learning** (Lectures 2, 3, 6): ridge regression, random forest, gradient boosting and a neural network (MLP),
    plus an ensemble, forecast each asset's next-month excess return from 21 features.
-3. **Portfolio construction**: forecasts go into a cost-aware mean-variance optimiser with PPK-like limits
-   (equity ≤ 80%, any asset ≤ 60%, gold ≤ 20%).
-4. **Evaluation**: walk-forward backtest from January 2016 to October 2026, net of transaction costs, against
+3. **Portfolio construction**: forecasts go into a cost-aware mean-variance optimiser with retail diversification limits
+   (equity ≤ 80%, the PPK ceiling, so the comparison is like-for-like; any asset ≤ 60%; gold ≤ 20%).
+4. **Evaluation** (Lecture 5): walk-forward backtest from January 2016 to October 2026, net of transaction costs, against
    a PPK-style 70/30 fund, 60/40, 1/N, risk parity, a trend filter, cash, and the same optimiser fed with
    historical means. The evaluation includes bootstrap Sharpe tests and robustness checks across
    sub-periods, regimes, costs and risk aversion.
+
+Validation is walk-forward with purged, date-based time-series cross-validation; no model sees future data
+(`tests/test_pipeline.py` checks this).
+
+## The app, for everyday savers
+
+`streamlit run app/streamlit_app.py` opens a plain-language dashboard (finance terms shown in brackets):
+
+- **Pick a risk profile** (Careful / Balanced / Adventurous), your monthly savings and a starting amount.
+- **What this means for you**: smaller falls, a smoother ride, growth per unit of risk and yearly growth,
+  each compared with a PPK-style fund, with an honest note on the trade-off.
+- **Monthly savings simulator**: how your złoty would have grown since 2016 with the AI mix vs a PPK-style fund,
+  and the worst setback in each.
+- **Suggested mix for next month**, in % and in zł of your monthly amount, plus the current **market mood** (regime).
+- An **expert view** (sidebar and expanders) with the full statistics, the model choice and the cost settings.
 
 ## Reproduce everything
 
@@ -49,7 +66,7 @@ revisions may change the numbers slightly.
 | `src/ppk/portfolio.py` | Optimiser, benchmark rules, cost-aware backtest |
 | `src/ppk/metrics.py` | Sharpe, Sortino, drawdowns, CVaR, turnover, stationary-bootstrap Sharpe test |
 | `src/ppk/report.py` | Figures and tables |
-| `app/streamlit_app.py` | Dashboard: live re-optimisation for any risk aversion, cost and model |
+| `app/streamlit_app.py` | Consumer dashboard: risk profiles, savings simulator, next-month mix; expert re-optimisation |
 | `tests/test_pipeline.py` | Tests that features do not use future data and that backtest timing is correct |
 | `paper/manuscript.md` | Manuscript |
 
@@ -82,4 +99,4 @@ revisions may change the numbers slightly.
 
 ## Disclaimer
 
-Research prototype for an academic course. Not investment advice.
+Research prototype for an academic course. Not investment advice. Past performance does not guarantee future results.

@@ -1,12 +1,13 @@
-"""PPK AI Allocator - interactive dashboard.
+"""PPK AI Allocator - a plain-language dashboard for individual Polish investors (IKE/IKZE).
 
 Run after ``python run_all.py``:
 
     streamlit run app/streamlit_app.py
 
-The app reads the out-of-sample forecasts and regimes produced by the pipeline
-and re-runs the portfolio optimiser live for the risk aversion, trading cost
-and forecasting model chosen in the sidebar.
+The app reads the out-of-sample forecasts and market regimes produced by the
+pipeline and re-runs the portfolio optimiser live for the risk profile (and, in
+the expert settings, the model, risk aversion, turnover penalty and trading
+cost) chosen by the user. Finance terms appear only in brackets.
 """
 from __future__ import annotations
 
@@ -24,17 +25,44 @@ from ppk import config as C  # noqa: E402
 from ppk import metrics, portfolio  # noqa: E402
 
 APP = C.RESULTS / "app"
-SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-BENCH_COLOR = {"PPK 70/30": SERIES[1], "60/40": SERIES[4], "Equal weight (1/N)": SERIES[3],
-               "Risk parity": SERIES[5], "Trend-filtered PPK": SERIES[6], "Cash (WIBOR)": "#9c9c9c"}
-ASSET_COLOR = {"PL_EQ": SERIES[7], "GL_EQ": SERIES[0], "PL_BOND": SERIES[2], "GOLD": SERIES[3], "CASH": "#bdbdbd"}
-REGIME_COLOR = {"Calm": "#84b9f3", "Rising rates": "#f2a600", "Stress": "#ec4647"}
-MODELS = {"ENS": "AI-Ensemble (RF + GBM + MLP)", "MLP": "Neural network (MLP)", "GBM": "Gradient boosting",
-          "RF": "Random forest", "RIDGE": "Ridge regression", "HIST": "Historical mean (no AI)"}
+AI_COLOR, PPK_COLOR, PAID_COLOR = "#257de0", "#f47230", "#9c9c9c"
+ASSET_NAME = {
+    "PL_EQ": "Polish companies (stocks)",
+    "GL_EQ": "Global companies (stocks)",
+    "PL_BOND": "Polish government bonds",
+    "GOLD": "Gold",
+    "CASH": "Cash (savings rate)",
+}
+ASSET_COLOR = {"PL_EQ": "#ec4647", "GL_EQ": "#257de0", "PL_BOND": "#00b894", "GOLD": "#f2a600", "CASH": "#bdbdbd"}
+MOOD = {
+    "Calm": ("Calm markets", "Prices are moving normally and fear is low.", "#84b9f3"),
+    "Rising rates": ("Interest rates rising", "Bond yields are climbing, which usually hurts bonds.", "#f2a600"),
+    "Stress": ("Market stress", "Fear is high and prices are swinging a lot.", "#ec4647"),
+}
+PROFILES = {  # plain-language risk profiles -> risk aversion (gamma) of the optimiser
+    "Careful": (10.0, "Fewer ups and downs, lower expected growth."),
+    "Balanced": (5.0, "A middle path. This is the setting used in the research paper."),
+    "Adventurous": (2.0, "More growth potential, bigger swings along the way."),
+}
+MODELS = {"ENS": "AI team of models (ensemble)", "MLP": "Neural network", "GBM": "Gradient boosting",
+          "RF": "Random forest", "RIDGE": "Ridge regression", "HIST": "No AI (historical averages)"}
 
-st.set_page_config(page_title="PPK AI Allocator", layout="wide")
+st.set_page_config(page_title="PPK AI Allocator", page_icon="📈", layout="wide")
+st.markdown("""
+<style>
+.block-container {max-width: 1200px; padding-top: 2rem;}
+.card {border-radius: 14px; padding: 20px 22px; background: rgba(127,127,127,0.08); height: 100%;}
+.card h4 {margin: 0 0 6px 0; font-size: 1.05rem;}
+.card .big {font-size: clamp(1.4rem, 2.4vw, 2rem); white-space: nowrap; font-weight: 700; line-height: 1.15; margin: 4px 0 6px 0;}
+.card .vs {font-size: 0.95rem; opacity: 0.8;}
+.card .term {font-size: 0.85rem; opacity: 0.65;}
+.good {color: #0a8f3c;} .bad {color: #c0392b;}
+.mood {border-radius: 14px; padding: 16px 20px; color: #14213D;}
+</style>
+""", unsafe_allow_html=True)
 
 
+# ---------------------------------------------------------------------- data
 @st.cache_data
 def load():
     if not (APP / "forecasts.csv").exists():
@@ -48,10 +76,30 @@ def load():
 
 
 @st.cache_data
-def ai_weights(model: str, gamma: float, tau: float):
+def ai_weights(model: str, gamma: float, tau: float) -> pd.DataFrame:
     R, cash, fc, _, _ = load()
     mu = fc[model].unstack("asset")[C.ASSETS]
     return portfolio.optimised_weights(mu, R.sub(cash, axis=0), gamma=gamma, tau=tau)
+
+
+def simulate_savings(monthly_returns: pd.Series, monthly: float, start: float) -> pd.DataFrame:
+    """Deposit ``monthly`` at the start of every month, then earn that month's return."""
+    bal, paid, rows = start, start, []
+    for d, r in monthly_returns.items():
+        bal = (bal + monthly) * (1 + r)
+        paid += monthly
+        rows.append((d, bal, paid))
+    return pd.DataFrame(rows, columns=["date", "balance", "paid"]).set_index("date")
+
+
+def worst_setback(sim: pd.DataFrame) -> float:
+    """Largest fall of the investment gain (balance minus money paid in) below its previous high, in zł."""
+    gain = sim["balance"] - sim["paid"]
+    return float((gain - gain.cummax()).min())
+
+
+def zl(x: float) -> str:
+    return f"{x:,.0f} zł".replace(",", " ")
 
 
 loaded = load()
@@ -60,97 +108,192 @@ if loaded is None:
     st.stop()
 R, cash, fc, reg, w_all = loaded
 
-# ------------------------------------------------------------------ sidebar
-st.sidebar.header("Settings")
-model = st.sidebar.selectbox("Forecasting model", list(MODELS), format_func=MODELS.get)
-gamma = st.sidebar.slider("Risk aversion (gamma)", 1.0, 15.0, float(C.RISK_AVERSION), 0.5,
-                          help="Higher = more conservative portfolio")
-tau = st.sidebar.slider("Turnover penalty (tau)", 0.0, 0.5, float(C.TURNOVER_PENALTY), 0.01)
-cost = st.sidebar.slider("Transaction cost (bp per trade)", 0, 100, C.COST_BPS, 5)
-benches = st.sidebar.multiselect("Benchmarks", list(BENCH_COLOR), default=["PPK 70/30", "Equal weight (1/N)"])
-st.sidebar.caption("Out-of-sample period: Jan 2016 - Oct 2026. All returns in PLN, net of costs.")
+# ---------------------------------------------------------------------- expert settings (sidebar)
+with st.sidebar:
+    st.header("Expert settings")
+    st.caption("You can ignore these. The defaults match the research paper.")
+    model = st.selectbox("Forecasting method", list(MODELS), format_func=MODELS.get)
+    manual = st.checkbox("Set risk aversion manually (γ)")
+    gamma_manual = st.slider("Risk aversion (γ)", 1.0, 15.0, float(C.RISK_AVERSION), 0.5, disabled=not manual)
+    tau = st.slider("Trading brake (turnover penalty τ)", 0.0, 0.5, float(C.TURNOVER_PENALTY), 0.01)
+    cost = st.slider("Trading cost per trade (basis points)", 0, 100, C.COST_BPS, 5)
 
+# ---------------------------------------------------------------------- header
+st.title("📈 PPK AI Allocator")
+st.markdown(
+    "**A smarter mix for the retirement money you control (IKE / IKZE accounts).** "
+    "In PPK you can't choose what your money is invested in. In your own IKE or IKZE account you can. "
+    "This tool uses artificial intelligence to suggest a monthly mix of investments and shows how it would have "
+    "done since 2016 compared with a typical PPK-style fund."
+)
+
+# ---------------------------------------------------------------------- user choices
+c1, c2, c3 = st.columns([1.3, 1, 1])
+with c1:
+    profile = st.radio("**1. How much risk are you comfortable with?**", list(PROFILES), index=1, horizontal=True)
+    st.caption(PROFILES[profile][1])
+with c2:
+    monthly = st.number_input("**2. How much do you save each month? (zł)**", 0, 100_000, 500, 100)
+with c3:
+    start_amt = st.number_input("**3. Starting amount (zł)**", 0, 10_000_000, 0, 1000)
+
+gamma = gamma_manual if manual else PROFILES[profile][0]
 w_ai = ai_weights(model, gamma, tau)
 bt_ai = portfolio.backtest(w_ai, R, cash, cost)
-bts = {"AI portfolio": bt_ai}
-for b in benches:
-    bts[b] = portfolio.backtest(w_all.loc[b], R, cash, cost)
-ref = portfolio.backtest(w_all.loc["PPK 70/30"], R, cash, cost)
+bt_ppk = portfolio.backtest(w_all.loc["PPK 70/30"], R, cash, cost)
+p_ai, p_ppk = metrics.performance(bt_ai), metrics.performance(bt_ppk)
+sim_ai = simulate_savings(bt_ai["net"], monthly, start_amt)
+sim_ppk = simulate_savings(bt_ppk["net"], monthly, start_amt)
+start_label, end_label = f"{bt_ai.index[0]:%B %Y}", f"{bt_ai.index[-1]:%B %Y}"
 
-# ------------------------------------------------------------------ header
-st.title("PPK AI Allocator")
-st.markdown("Regime-aware, machine-learning asset allocation for Polish retirement savers, "
-            "benchmarked against a PPK-style 70/30 fund. *Research prototype - not investment advice.*")
+st.divider()
 
+# ---------------------------------------------------------------------- what this means for you
+st.subheader("What this means for you")
+st.caption(f"AI portfolio vs a typical PPK-style fund (70% stocks, 30% bonds), {start_label} – {end_label}, after trading costs.")
+
+
+def card(col, title, big, vs, term, good: bool):
+    cls = "good" if good else "bad"
+    col.markdown(f"<div class='card'><h4>{title}</h4><div class='big {cls}'>{big}</div>"
+                 f"<div class='vs'>{vs}</div><div class='term'>{term}</div></div>", unsafe_allow_html=True)
+
+
+k1, k2, k3, k4 = st.columns(4)
+dd_ai, dd_ppk = p_ai["Max DD (%)"], p_ppk["Max DD (%)"]
+card(k1, "Smaller falls in bad times", f"−{abs(dd_ai):.0f}%",
+     f"Worst drop from a high point. PPK-style fund: −{abs(dd_ppk):.0f}%", "(maximum drawdown)", dd_ai > dd_ppk)
+vol_cut = 1 - p_ai["Vol (%)"] / p_ppk["Vol (%)"]
+card(k2, "A smoother ride", f"{abs(vol_cut):.0%}",
+     f"{'Less' if vol_cut > 0 else 'More'} up-and-down than the PPK-style fund "
+     f"(typical yearly swing {p_ai['Vol (%)']:.1f}% vs {p_ppk['Vol (%)']:.1f}%)", "(volatility)", vol_cut > 0)
+card(k3, "Growth per unit of risk", f"{p_ai['Sharpe']:.2f}",
+     f"PPK-style fund: {p_ppk['Sharpe']:.2f}. Higher is better.", "(Sharpe ratio)", p_ai["Sharpe"] > p_ppk["Sharpe"])
+card(k4, "Yearly growth", f"{p_ai['CAGR (%)']:.1f}%",
+     f"PPK-style fund: {p_ppk['CAGR (%)']:.1f}% a year", "(annual return, CAGR)", p_ai["CAGR (%)"] >= p_ppk["CAGR (%)"])
+
+# Plain-language verdict
+gain_diff = sim_ai["balance"].iloc[-1] - sim_ppk["balance"].iloc[-1]
+if p_ai["CAGR (%)"] >= p_ppk["CAGR (%)"]:
+    verdict = "In this period the AI mix both **grew more** and **fell less** than the PPK-style fund."
+else:
+    verdict = (f"**The trade-off:** the AI mix fell much less in bad times, but grew a little slower "
+               f"({p_ai['CAGR (%)']:.1f}% vs {p_ppk['CAGR (%)']:.1f}% a year). It suits savers who would rather "
+               "sleep well than chase the last bit of growth.")
+st.info(verdict)
+
+st.divider()
+
+# ---------------------------------------------------------------------- monthly savings simulator
+st.subheader("💰 Monthly savings simulator")
+paid = sim_ai["paid"].iloc[-1]
+s1, s2, s3 = st.columns(3)
+s1.metric("You would have paid in", zl(paid))
+s2.metric("With the AI portfolio", zl(sim_ai["balance"].iloc[-1]),
+          f"{zl(gain_diff)} vs PPK-style" if gain_diff < 0 else f"+{zl(gain_diff)} vs PPK-style")
+s3.metric("With a PPK-style fund", zl(sim_ppk["balance"].iloc[-1]))
+
+fig = go.Figure()
+fig.add_trace(go.Scatter(x=sim_ai.index, y=sim_ai["paid"], name="Money you paid in", mode="lines",
+                         line=dict(color=PAID_COLOR, width=2, dash="dash"),
+                         hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>Paid in</extra>"))
+fig.add_trace(go.Scatter(x=sim_ppk.index, y=sim_ppk["balance"], name="PPK-style fund", mode="lines",
+                         line=dict(color=PPK_COLOR, width=2.5),
+                         hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>PPK-style fund</extra>"))
+fig.add_trace(go.Scatter(x=sim_ai.index, y=sim_ai["balance"], name="AI portfolio", mode="lines",
+                         line=dict(color=AI_COLOR, width=3.5),
+                         hovertemplate="%{x|%b %Y}: %{y:,.0f} zł<extra>AI portfolio</extra>"))
+fig.update_layout(height=380, hovermode="x unified", margin=dict(l=0, r=0, t=10, b=0),
+                  yaxis_title="Your savings (zł)", legend=dict(orientation="h", y=1.08))
+st.plotly_chart(fig, use_container_width=True)
+
+ws_ai, ws_ppk = worst_setback(sim_ai), worst_setback(sim_ppk)
+st.markdown(
+    f"Saving **{zl(monthly)} a month** from {start_label}: at the worst moment your gains would have been "
+    f"**{zl(abs(ws_ai))} below their previous high** with the AI portfolio, versus **{zl(abs(ws_ppk))}** "
+    "with the PPK-style fund. Smaller setbacks make it easier to keep saving through a crisis."
+)
+
+st.divider()
+
+# ---------------------------------------------------------------------- this month's suggestion
 last = w_ai.index[-1]
-cur_reg = reg.loc[last]
-c1, c2, c3, c4 = st.columns(4)
-p_ai, p_ref = metrics.performance(bt_ai), metrics.performance(ref)
-c1.metric("Current regime", cur_reg.idxmax(), f"{cur_reg.max():.0%} probability", delta_color="off")
-c2.metric("Sharpe ratio", f"{p_ai['Sharpe']:.2f}", f"{p_ai['Sharpe'] - p_ref['Sharpe']:+.2f} vs PPK")
-c3.metric("Max drawdown", f"{p_ai['Max DD (%)']:.1f}%", f"{p_ai['Max DD (%)'] - p_ref['Max DD (%)']:+.1f} pp vs PPK")
-c4.metric("Annual return (CAGR)", f"{p_ai['CAGR (%)']:.1f}%", f"{p_ai['CAGR (%)'] - p_ref['CAGR (%)']:+.1f} pp vs PPK")
-
-# ------------------------------------------------------------------ recommendation
-left, right = st.columns([1, 2])
+next_month = last + pd.offsets.MonthEnd(1)
+left, right = st.columns([1.5, 1])
 with left:
-    st.subheader(f"Allocation for {(last + pd.offsets.MonthEnd(1)):%b %Y}")
+    st.subheader(f"🧺 Suggested mix for {next_month:%B %Y}")
     cur = w_ai.loc[last].copy()
-    cur["CASH"] = 1 - cur.sum()
+    cur["CASH"] = max(0.0, 1 - cur.sum())
+    cur = cur[cur > 0.005].sort_values(ascending=True)
     fig = go.Figure(go.Bar(
-        x=cur.values * 100, y=[C.ASSET_LABELS[a] for a in cur.index], orientation="h",
+        x=cur.values * 100, y=[ASSET_NAME[a] for a in cur.index], orientation="h",
         marker_color=[ASSET_COLOR[a] for a in cur.index],
-        text=[f"{v:.0%}" for v in cur.values], textposition="outside",
-        hovertemplate="%{y}: %{x:.1f}%<extra></extra>"))
-    fig.update_layout(height=300, margin=dict(l=0, r=30, t=10, b=10), xaxis_title="Weight (%)",
-                      yaxis=dict(autorange="reversed", automargin=True), xaxis=dict(range=[0, max(70, cur.max() * 115)]))
+        text=[f"{v:.0%}  ·  {zl(v * monthly)}" for v in cur.values], textposition="outside",
+        hovertemplate="%{y}: %{x:.0f}%<extra></extra>"))
+    fig.update_layout(height=280, margin=dict(l=0, r=10, t=10, b=0), xaxis=dict(visible=False,
+                      range=[0, max(75, cur.max() * 140)]), yaxis=dict(automargin=True))
     st.plotly_chart(fig, use_container_width=True)
-    mu_now = fc[model].xs(last, level="date")[C.ASSETS] * 1200
-    st.caption("Model's expected excess return next month (annualised): " +
-               ", ".join(f"{C.ASSET_LABELS[a]} {mu_now[a]:+.1f}%" for a in C.ASSETS))
-
+    st.caption(f"Amounts show how this month's {zl(monthly)} would be split. "
+               "The mix is re-checked every month.")
 with right:
-    st.subheader("Growth of PLN 10,000")
-    fig = go.Figure()
-    for k, bt in bts.items():
-        wealth = (1 + bt["net"]).cumprod() * 10_000
-        fig.add_trace(go.Scatter(x=wealth.index, y=wealth.values, name=k, mode="lines",
-                                 line=dict(width=3 if k == "AI portfolio" else 2,
-                                           color=SERIES[0] if k == "AI portfolio" else BENCH_COLOR[k]),
-                                 hovertemplate="%{x|%b %Y}: PLN %{y:,.0f}<extra>" + k + "</extra>"))
-    fig.update_layout(height=340, hovermode="x unified", margin=dict(l=0, r=0, t=10, b=0),
-                      yaxis_title="PLN", legend=dict(orientation="h", y=1.1))
-    st.plotly_chart(fig, use_container_width=True)
+    st.subheader("🌤️ Market mood right now")
+    mood_now = reg.loc[last]
+    name, desc, color = MOOD.get(mood_now.idxmax(), (mood_now.idxmax(), "", "#dddddd"))
+    st.markdown(f"<div class='mood' style='background:{color}'><b style='font-size:1.3rem'>{name}</b><br>"
+                f"{desc}<br><span style='opacity:.75'>{mood_now.max():.0%} confidence "
+                f"(market regime, Gaussian mixture model)</span></div>", unsafe_allow_html=True)
+    st.write("")
+    st.caption("The AI reads signals such as the market 'fear index' (VIX), the złoty exchange rate and "
+               "interest rates, and adjusts the mix when the mood changes.")
 
-# ------------------------------------------------------------------ tabs
-t1, t2, t3, t4 = st.tabs(["Performance table", "Drawdowns", "Allocation history", "Market regimes"])
-with t1:
-    tab = metrics.performance_table(bts)
-    st.dataframe(tab.style.format("{:.2f}"), use_container_width=True)
-with t2:
-    fig = go.Figure()
-    for k, bt in bts.items():
-        dd = metrics.drawdown_series(bt["net"]) * 100
-        fig.add_trace(go.Scatter(x=dd.index, y=dd.values, name=k, mode="lines",
-                                 line=dict(color=SERIES[0] if k == "AI portfolio" else BENCH_COLOR[k])))
-    fig.update_layout(height=360, hovermode="x unified", yaxis_title="Drawdown (%)")
-    st.plotly_chart(fig, use_container_width=True)
-with t3:
-    w = w_ai.copy()
-    w["CASH"] = 1 - w.sum(axis=1)
-    fig = go.Figure()
-    for a in ["PL_EQ", "GL_EQ", "PL_BOND", "GOLD", "CASH"]:
-        fig.add_trace(go.Scatter(x=w.index, y=w[a] * 100, name=C.ASSET_LABELS[a], stackgroup="one",
-                                 line=dict(width=0.5, color="white"), fillcolor=ASSET_COLOR[a],
-                                 hovertemplate="%{x|%b %Y}: %{y:.0f}%<extra>" + C.ASSET_LABELS[a] + "</extra>"))
-    fig.update_layout(height=360, yaxis=dict(range=[0, 100], title="Weight (%)"), hovermode="x unified")
-    st.plotly_chart(fig, use_container_width=True)
-with t4:
-    fig = go.Figure()
-    for r in reg.columns:
-        fig.add_trace(go.Scatter(x=reg.index, y=reg[r] * 100, name=r, stackgroup="one",
-                                 line=dict(width=0.5, color="white"), fillcolor=REGIME_COLOR.get(r)))
-    fig.update_layout(height=360, yaxis=dict(range=[0, 100], title="Probability (%)"), hovermode="x unified")
-    st.plotly_chart(fig, use_container_width=True)
-    st.caption("Gaussian-mixture regimes on VIX, Polish equity volatility, USD/PLN, yield changes and the "
-               "term spread; re-estimated every year using only past data.")
+st.divider()
+
+# ---------------------------------------------------------------------- how it works + honesty
+with st.expander("ℹ️ How does it work? (30-second version)"):
+    st.markdown("""
+1. **It looks at the market every month.** Prices, the złoty, interest rates and the market 'fear index'.
+2. **It recognises the market mood** (calm, rising interest rates, or stress), using an AI method that groups
+   similar months together (unsupervised learning, Gaussian mixture model).
+3. **Several AI models estimate next month's returns** (random forest, gradient boosting, a neural network),
+   learning only from the past and retrained every year.
+4. **It builds a balanced mix** that aims for growth while limiting risk and avoiding unnecessary trading
+   (mean-variance optimisation with a turnover penalty). Limits: at most 80% in stocks, 60% in any one
+   investment and 20% in gold.
+""")
+with st.expander("⚖️ Honest limits"):
+    st.markdown("""
+- Most of the benefit comes from **spreading money beyond Polish stocks** (diversification), not from the AI
+  predicting the market. A simple equal split across the four investments did about as well.
+- The differences are **not statistically proven** over ten years of data (bootstrap test, p ≥ 0.14).
+- **Past results do not guarantee future results.** This is a university research prototype, **not investment advice**.
+""")
+
+# ---------------------------------------------------------------------- expert view
+with st.expander("📊 Expert view: full statistics and history"):
+    t1, t2, t3 = st.tabs(["Performance table", "Mix over time", "Market mood over time"])
+    with t1:
+        bts = {"AI portfolio": bt_ai, "PPK 70/30": bt_ppk}
+        for b in ["60/40", "Equal weight (1/N)", "Risk parity", "Cash (WIBOR)"]:
+            bts[b] = portfolio.backtest(w_all.loc[b], R, cash, cost)
+        st.dataframe(metrics.performance_table(bts).style.format("{:.2f}"), use_container_width=True)
+    with t2:
+        w = w_ai.copy()
+        w["CASH"] = (1 - w.sum(axis=1)).clip(lower=0)
+        w.index = w.index + pd.offsets.MonthEnd(1)
+        fig = go.Figure()
+        for a in ["PL_EQ", "GL_EQ", "PL_BOND", "GOLD", "CASH"]:
+            fig.add_trace(go.Scatter(x=w.index, y=w[a] * 100, name=ASSET_NAME[a], stackgroup="one",
+                                     line=dict(width=0.5, color="white"), fillcolor=ASSET_COLOR[a],
+                                     hovertemplate="%{x|%b %Y}: %{y:.0f}%<extra>" + ASSET_NAME[a] + "</extra>"))
+        fig.update_layout(height=360, yaxis=dict(range=[0, 100], title="Share of portfolio (%)"),
+                          hovermode="x unified")
+        st.plotly_chart(fig, use_container_width=True)
+    with t3:
+        fig = go.Figure()
+        for r in reg.columns:
+            fig.add_trace(go.Scatter(x=reg.index, y=reg[r] * 100, name=MOOD.get(r, (r,))[0], stackgroup="one",
+                                     line=dict(width=0.5, color="white"), fillcolor=MOOD.get(r, ("", "", "#ccc"))[2]))
+        fig.update_layout(height=360, yaxis=dict(range=[0, 100], title="Probability (%)"), hovermode="x unified")
+        st.plotly_chart(fig, use_container_width=True)
+
+st.caption("Data: Yahoo Finance and FRED (OECD), all values in złoty. Code: github.com/Alexodus10000/ppk-ai-allocation")
