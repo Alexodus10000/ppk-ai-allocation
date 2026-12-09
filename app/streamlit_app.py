@@ -399,8 +399,8 @@ with st.expander("ℹ️ How does it work? (30-second version)"):
 with st.expander("⚖️ Honest limits"):
     st.markdown("""
 - With risk capped at PPK's, the AI mix beat the PPK-style fund with **borderline statistical significance**
-  (one-sided bootstrap test, p = 0.05). This setting was added after the original study, so treat it as
-  promising, not proven. The AI's return forecasts themselves are weak.
+  (one-sided bootstrap test, p = 0.049). This setting was added after the original study, which is why it was
+  re-tested on German and Italian savers (see below). The AI's return forecasts themselves are weak.
 - Most of the benefit comes from **investing at all** and **spreading money beyond Polish stocks**
   (diversification). A simple equal split did nearly as well (growth per unit of risk 0.86 vs 0.94), and the AI
   beat it only with a moderate trading brake (τ between 0.02 and 0.05), not with none or a stronger one.

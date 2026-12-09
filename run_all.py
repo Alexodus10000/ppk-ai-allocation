@@ -5,7 +5,7 @@ Usage
     python run_all.py            # uses the cached raw data in data/raw (exact reproduction)
     python run_all.py --refresh  # re-downloads Yahoo Finance, FRED and Eurostat data first
 
-Runtime: about 8 minutes on a laptop (8 cores), including the external validation.
+Runtime: about 5 minutes on a laptop (8 cores), including the external validation.
 """
 from __future__ import annotations
 

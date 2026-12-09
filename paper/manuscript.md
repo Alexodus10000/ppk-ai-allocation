@@ -241,7 +241,7 @@ The deflated Sharpe ratio is the probability that the true Sharpe beats the best
 
 **Sub-periods.** The AI-Ensemble beats the PPK fund's Sharpe ratio in three of four periods (Table 8), and its drawdown is smaller in every period, most in the crises: −5.3% vs −15.0% in COVID and −13.4% vs −20.6% in 2022.
 
-**Transaction costs (Figure 4).** The AI strategies trade three times as much as static mixes. At 100 bp the AI-Ensemble's Sharpe ratio (0.56) falls below the PPK fund's (0.58); its advantage holds only below roughly 80 bp.
+**Transaction costs (Figure 4).** The AI strategies trade three times as much as static mixes. At 100 bp the AI-Ensemble's Sharpe ratio (0.56) falls below the PPK fund's (0.58); its advantage holds only below roughly 90 bp.
 
 ![Figure 4 - Cost sensitivity](../results/figures/fig6_cost_sensitivity.png)
 
@@ -311,7 +311,7 @@ Table 12 separates what is robust from what is not. Investing at all matters mos
 | 1. Higher Sharpe than home-biased fund | Yes (0.66 vs 0.60) | Yes (0.94 vs 0.60) | Yes (0.86 vs 0.56; 0.92 vs 0.67) |
 | 2. Smaller drawdown | Yes (−17.4% vs −24.7%) | Yes (−13.2% vs −24.7%) | Yes (−16.0% vs −20.0%; −14.5% vs −18.5%) |
 | 3. Beats same optimiser with historical means | No (0.66 vs 0.73) | Yes (0.94 vs 0.73; p = 0.09) | No (0.86 vs 1.00; 0.92 vs 1.15) |
-| 4. Robust to periods, costs, parameters | Partly (3 of 4 periods; fails above 80 bp) | Partly (3 of 4 periods; 1/N edge only for τ 0.02–0.05) | Not tested |
+| 4. Robust to periods, costs, parameters | Partly (3 of 4 periods; fails above 90 bp) | Partly (3 of 4 periods; 1/N edge only for τ 0.02–0.05) | Not tested |
 | 5. Significant (bootstrap) | No (p = 0.42) | Borderline (p = 0.049) | Yes (p = 0.009; 0.041) |
 
 **Implementation risks.**
@@ -363,5 +363,5 @@ In line with the course policy: Claude (Anthropic), used via Claude Code, assist
 - **A1. Hyper-parameters selected at each refit:** `results/tables/annex_hyperparameters.md`.
 - **A2. Gross-of-cost performance:** `results/tables/table3b_performance_gross.md`.
 - **A3. Sub-period drawdowns, cost and risk-aversion sensitivity, regime-conditional returns, feature importance:** `table5b`, `table6`, `table7`, `table9` and `table10` in `results/tables/`.
-- **A5. External-validation tests and pre-specified hypotheses:** `results/tables/table12b_external_tests.md`, `src/ppk/external.py`.
 - **A4. MV-Historical allocation through time:** `results/figures/fig3b_weights_mv_hist.png`.
+- **A5. External-validation tests and pre-specified hypotheses:** `results/tables/table12b_external_tests.md`, `src/ppk/external.py`.
