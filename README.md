@@ -1,6 +1,6 @@
 # PPK AI Allocator
 
-[![Reproduce](https://github.com/Alexodus10000/ppk-ai-allocation/actions/workflows/reproduce.yml/badge.svg)](https://github.com/Alexodus10000/ppk-ai-allocation/actions/workflows/reproduce.yml)
+[![Reproduce](https://github.com/Alexodus10000/ppk-ai-allocation/actions/workflows/reproduce.yml/badge.svg)](https://github.com/Alexodus10000/ppk-ai-allocation/actions/workflows/reproduce.yml) [![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://ppk-ai-allocation.streamlit.app)
 
 **Can machine learning beat a PPK fund? AI asset allocation for Polish savers moving beyond bank deposits, in złoty.**
 
@@ -8,6 +8,7 @@ Poles save, but rarely invest: in 2025, 49% of Polish household financial assets
 
 Capstone project for *AI for Finance* (Prof. Josep Gisbert), Type A (free application).
 The manuscript is in [`paper/manuscript.md`](paper/manuscript.md) (also as [PDF](paper/manuscript.pdf) and [Word](paper/manuscript.docx)).
+**Live app:** https://ppk-ai-allocation.streamlit.app (no install needed).
 
 ## What it does
 
@@ -39,7 +40,7 @@ Validation is walk-forward with purged, date-based time-series cross-validation;
 
 ## The app, for everyday savers
 
-`streamlit run app/streamlit_app.py` opens a plain-language dashboard (finance terms shown in brackets) for a
+Try it live at https://ppk-ai-allocation.streamlit.app, or run `streamlit run app/streamlit_app.py` locally. It is a plain-language dashboard (finance terms shown in brackets) for a
 saver moving money from a bank deposit into an IKE / IKZE account:
 
 - **Your situation**: years until retirement, monthly savings and the savings you move in now.

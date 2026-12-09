@@ -4,7 +4,7 @@ author: "Alex Barczak - AI for Finance, Final Capstone (Type A: Free Application
 date: "December 2026"
 ---
 
-**Code and data:** https://github.com/Alexodus10000/ppk-ai-allocation. `python run_all.py` reproduces every table and figure.
+**Code and data:** https://github.com/Alexodus10000/ppk-ai-allocation. `python run_all.py` reproduces every table and figure. **Live app:** https://ppk-ai-allocation.streamlit.app.
 
 ## Abstract
 
